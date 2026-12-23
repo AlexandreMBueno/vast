@@ -92,12 +92,7 @@ export function buildShip(n3) {
   // trem de pouso
   G.gear = new THREE.Group(); const gp = []; for (const [x, z] of [[0, -4.6], [2.35, 3], [-2.35, 3]]) gp.push(T(cyl(.09, .09, 1.5, 12), [x, -1.35, z]), T(cyl(.13, .13, .7, 12), [x, -.95, z]), T(cyl(.36, .46, .14, 20), [x, -2.12, z]), T(box(.07, 1.2, .07), [x, -1.2, z + .35], [.5, 0, 0]));
   const ge = new THREE.Mesh(merge(gp), metal); ge.castShadow = true; G.gear.add(ge); G.add(G.gear); G.gearH = 2.19;
-  // cabine (vista interna)
-  const C = new THREE.Group(), ci = mat('#14161a', .85, .3), sc = canvas(1024, 256, (g, w, h) => { g.fillStyle = '#05080a'; g.fillRect(0, 0, w, h); });
-  const cp = [T(box(3.4, .5, .9), [0, -.95, -1.25], [.5, 0, 0]), T(box(3.6, .1, .3), [0, -.66, -1.62], [.2, 0, 0]), T(box(.5, .4, 1.6), [1.15, -.95, -.5]), T(box(.5, .4, 1.6), [-1.15, -.95, -.5])];
-  for (const s of [1, -1]) cp.push(T(cyl(.045, .06, 2.5, 10), [1.02 * s, .22, -1.5], [-.42, 0, .42 * s]), T(cyl(.06, .07, 2.6, 10), [1.42 * s, .3, -.4], [-.1, 0, .22 * s])); cp.push(T(cyl(.05, .05, 1.7, 10), [0, 1.18, -1.05], [0, 0, PI / 2]));
-  C.add(new THREE.Mesh(merge(cp), ci)); G.scr = { c: sc, t: cTex(sc) }; const scm = new THREE.Mesh(new THREE.PlaneGeometry(2, .5), new THREE.MeshBasicMaterial({ map: G.scr.t, toneMapped: false })); scm.position.set(0, -.74, -1.12); scm.rotation.x = -.95; C.add(scm);
-  C.position.set(0, .95, -3.9); C.visible = false; G.add(C); G.cockpit = C; G.eye = V(0, 1.02, -3.9); G.ext = G.children.filter(o => o !== C);
+  G.eye = V(0, 1.02, -3.81); G.ext = [...G.children]; // a cabine por dentro fica em cockpit.js
   return G;
 }
 

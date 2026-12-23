@@ -49,21 +49,22 @@ void main(){ vec3 c=s(0.,0.)*.125+(s(-2.,2.)+s(2.,2.)+s(-2.,-2.)+s(2.,-2.))*.031
 const UP = `uniform sampler2D t,b; uniform vec2 px; uniform float k; varying vec2 vUv;
 void main(){ vec3 c=vec3(0.); for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++) c+=texture(t,vUv+vec2(x,y)*px*1.2).rgb*(x==0?2.:1.)*(y==0?2.:1.); gl_FragColor=vec4(texture(b,vUv).rgb+c/16.*k,1.); }`;
 const FINAL = /* glsl */`
-precision highp float; uniform sampler2D t,bl; uniform highp sampler2D uDep; uniform float uTime,uExp,uWarp,uSpeed,uFade,uAsp,uFlash,uHeat,uShake,uVis,uDmg; uniform vec3 uFadeC; uniform vec3 uSunS; uniform vec3 uSunCol; uniform vec2 uPx; varying vec2 vUv;
+precision highp float; uniform sampler2D t,bl; uniform highp sampler2D uDep; uniform float uTime,uExp,uWarp,uSpeed,uFade,uAsp,uFlash,uHeat,uShake,uVis,uDmg,uCab; uniform vec3 uFadeC; uniform vec3 uSunS; uniform vec3 uSunCol; uniform vec2 uPx; varying vec2 vUv;
 ${N3}
 vec3 aces(vec3 x){ x*=.72; const mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777), b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); x=a*x; x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.432951)+.238081); return clamp(b*x,0.,1.); }
 float disc(vec2 p,float r,float s){ return smoothstep(r,r*(1.-s),length(p)); }
 void main(){
   vec2 uv=vUv, c=uv-.5; vec2 ca=vec2(c.x*uAsp,c.y); float r=length(ca); float wp=uWarp;
-  if(wp>0.) uv=.5+c*(1.-wp*.35*exp(-r*2.));
+  float nr=uCab>0.?step(texture(uDep,vUv).r,uCab):0.; // a cabine não treme nem borra com a dobra
+  if(wp>0.) uv=.5+c*(1.-wp*.35*exp(-r*2.)); if(uCab>0.&&(nr>.5||texture(uDep,uv).r<uCab)) uv=vUv;
   if(uHeat>0.) uv+=n3(vec3(uv*3.,uTime*.9)).xy*.0022*uHeat;
-  float ab=.0009+uSpeed*.004+wp*.02+uShake*.002; vec3 col; vec2 o=c*r*ab; col.r=texture(t,uv+o).r; col.g=texture(t,uv).g; col.b=texture(t,uv-o).b;
-  if(uSpeed>.02||wp>.02){ vec3 a=vec3(0.); float w=uSpeed*.05+wp*.18; for(int i=1;i<=7;i++) a+=min(texture(t,uv-c*w*float(i)/7.*smoothstep(.12,.8,r)).rgb,vec3(6.)); col=mix(col,a/7.,.75*smoothstep(.1,.6,r)); }
+  float ab=.0009+(uSpeed*.004+wp*.02+uShake*.002)*(1.-nr); vec3 col; vec2 o=c*r*ab; col.r=texture(t,uv+o).r; col.g=texture(t,uv).g; col.b=texture(t,uv-o).b;
+  if(nr<.5&&(uSpeed>.02||wp>.02)){ vec3 a=vec3(0.); float w=uSpeed*.05+wp*.18; for(int i=1;i<=7;i++){ vec2 q=uv-c*w*float(i)/7.*smoothstep(.12,.8,r); if(uCab>0.&&texture(uDep,q).r<uCab) q=uv; a+=min(texture(t,q).rgb,vec3(6.)); } col=mix(col,a/7.,.75*smoothstep(.1,.6,r)); }
   vec3 bm=texture(bl,uv).rgb; col+=bm*.085;
   if(uSunS.z>0.){ vec2 s=uSunS.xy*vec2(uAsp,1.); vec2 p=ca; float vis=uVis*uSunS.z; vec3 f=vec3(0.); vec2 ax=-s; 
     f+=vec3(.25,.5,1.)*disc(p-ax*.55,.055,.3)*.035+vec3(.9,.5,.2)*disc(p-ax*.8,.028,.5)*.05+vec3(.3,.9,.6)*disc(p-ax*1.35,.085,.2)*.022+vec3(.8,.3,.6)*disc(p+ax*.42,.04,.6)*.03+vec3(.5,.6,1.)*disc(p-ax*1.75,.15,.12)*.016;
     float rr=length(p-s); f+=vec3(.55,.7,1.)*exp(-abs(p.y-s.y)*150.)*exp(-abs(p.x-s.x)*2.6)*.22; f+=uSunCol*exp(-rr*7.)*.12; col+=f*uSunCol*vis; }
-  if(wp>0.){ // túnel de dobra
+  if(wp>0.&&nr<.5){ // túnel de dobra
     float a=atan(ca.y,ca.x); float z=.35/max(r,.02); vec2 dir=ca/max(r,1e-3); float tt=uTime*2.4;
     vec3 n1=n3(vec3(dir*1.1,z*.16+tt*.42)).xyz, n2=n3(vec3(dir*3.3+n1.xy*.2,z*.06+tt*.55)).xyz; float st=pow(max(0.,n2.x*1.4+n1.y*.9),2.2);
     float line=pow(max(0.,n3(vec3(dir*7.5,z*.018+tt*.22)).a*1.5),3.5); vec3 w=mix(vec3(.12,.25,.9),vec3(.75,.35,.95),.5+.5*n1.z)*st*2.2+vec3(.8,.9,1.)*line*5.; w*=smoothstep(.0,.28,r); w+=vec3(.75,.85,1.)*exp(-r*11.)*2.6;
@@ -80,7 +81,7 @@ export class Post {
     this.black = new THREE.WebGLCubeRenderTarget(1);
     this.A = [at(), at()];
     this.ua = { uN3: w(n3), uCol: w(null), uDep: w(null), uFC: w(1), uTanF: w(1), uAsp: w(1), uTime: w(0), uCam: w(new THREE.Matrix3()), uA: w(this.A), uN: w(0), uC0: w(this.black.texture), uC1: w(this.black.texture), uSteps: w(16), uFlash: w(0) };
-    this.uf = { uN3: w(n3), t: w(null), bl: w(null), uDep: w(null), uTime: w(0), uExp: w(1), uWarp: w(0), uSpeed: w(0), uFade: w(1), uFadeC: w(V()), uAsp: w(1), uFlash: w(0), uHeat: w(0), uShake: w(0), uVis: w(0), uDmg: w(0), uSunS: w(V()), uSunCol: w(new THREE.Vector3(1, 1, 1)), uPx: w(new THREE.Vector2()) };
+    this.uf = { uN3: w(n3), t: w(null), bl: w(null), uDep: w(null), uTime: w(0), uExp: w(1), uWarp: w(0), uSpeed: w(0), uFade: w(1), uFadeC: w(V()), uAsp: w(1), uFlash: w(0), uHeat: w(0), uShake: w(0), uVis: w(0), uDmg: w(0), uCab: w(0), uSunS: w(V()), uSunCol: w(new THREE.Vector3(1, 1, 1)), uPx: w(new THREE.Vector2()) };
     this.ud = { t: w(null), px: w(new THREE.Vector2()), uFirst: w(0) }; this.uu = { t: w(null), b: w(null), px: w(new THREE.Vector2()), k: w(1) };
     this.mA = fsMat(ATM, this.ua); this.mF = fsMat(FINAL, this.uf); this.mD = fsMat(DOWN, this.ud); this.mU = fsMat(UP, this.uu); this.samples = 4; this.bloomOn = true;
   }
@@ -96,9 +97,10 @@ export class Post {
     const R = this.r; R.setRenderTarget(this.scene); R.clear(); R.render(scene, cam);
     const a = this.ua; a.uCol.value = this.scene.texture; a.uDep.value = this.scene.depthTexture; a.uFC.value = 2 / Math.log2(cam.far + 1); a.uTanF.value = Math.tan(cam.fov * Math.PI / 360); a.uAsp.value = cam.aspect; a.uCam.value.setFromMatrix4(cam.matrixWorld);
     fsPass(R, this.mA, this.at);
+    if (this.over) { const m = cam.layers.mask, ac = R.autoClear; R.autoClear = false; cam.layers.set(1); R.setRenderTarget(this.at); R.render(this.over, cam); cam.layers.mask = m; R.autoClear = ac; }
     let src = this.at.texture, w = this.W, h = this.H;
     this.d.forEach((t, i) => { this.ud.t.value = src; this.ud.px.value.set(1 / w, 1 / h); this.ud.uFirst.value = i ? 0 : 1; fsPass(R, this.mD, t); src = t.texture; w = t.width; h = t.height; });
     for (let i = 5; i >= 0; i--) { this.uu.t.value = i === 5 ? this.d[6].texture : this.up[i + 1].texture; this.uu.b.value = this.d[i].texture; const q = i === 5 ? this.d[6] : this.up[i + 1]; this.uu.px.value.set(1 / q.width, 1 / q.height); fsPass(R, this.mU, this.up[i]); }
-    this.uf.t.value = this.at.texture; this.uf.bl.value = this.up[0].texture; this.uf.uAsp.value = cam.aspect; fsPass(R, this.mF, null);
+    this.uf.t.value = this.at.texture; this.uf.uDep.value = this.scene.depthTexture; this.uf.uCab.value = this.near ? Math.log2(1 + this.near) * a.uFC.value / 2 : 0; this.uf.bl.value = this.up[0].texture; this.uf.uAsp.value = cam.aspect; fsPass(R, this.mF, null);
   }
 }
