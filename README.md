@@ -1,10 +1,14 @@
 # VAST
 
+![VAST](docs/cover.jpg)
+
+**▶ Jogar: https://alexandrembueno.github.io/vast/**
+
 Um jogo de exploração espacial em escala real, no navegador.
 
 Você decola de Alcântara num foguete, solta a nave Andorinha em órbita e segue um sinal: da Lua a Europa, de Alfa Centauri a TRAPPIST-1, da Nebulosa de Órion ao buraco negro no centro da galáxia. Depois disso, o mapa inteiro é seu.
 
-## Como rodar
+## Rodar no seu computador
 
 Precisa de [Node.js](https://nodejs.org) 18 ou mais novo e de um navegador com WebGL 2. Não há nada para instalar.
 
@@ -54,19 +58,19 @@ Em **Ajustes**, baixe a qualidade para Média ou Baixa e deixe a resolução aut
 
 ## Por dentro
 
-JavaScript puro com [Three.js](https://threejs.org), sem etapa de build.
+JavaScript puro com [Three.js](https://threejs.org), sem etapa de build. O site é a pasta `docs/`, publicada pelo GitHub Pages.
 
 | Arquivo | O que faz |
 |---|---|
-| `src/game.js` | Laço do jogo, voo, lançamento, pouso, caminhada, salto |
-| `src/galaxy.js` | Catálogo, gerador de estrelas e sistemas, Sistema Solar |
-| `src/terrain-gen.js`, `src/worker.js` | Relevo, gerado em paralelo |
-| `src/planet.js` | Planetas, gigantes gasosos, anéis, estrelas, buraco negro |
-| `src/sky.js` | Via Láctea vista de qualquer ponto |
-| `src/post.js` | Atmosfera, nuvens, bloom, dobra |
-| `src/life.js` | Plantas e criaturas |
-| `src/models.js` | Nave, foguete, base, monólitos |
-| `src/audio.js` | Som e música, sintetizados na hora |
+| `docs/src/game.js` | Laço do jogo, voo, lançamento, pouso, caminhada, salto |
+| `docs/src/galaxy.js` | Catálogo, gerador de estrelas e sistemas, Sistema Solar |
+| `docs/src/terrain-gen.js`, `docs/src/worker.js` | Relevo, gerado em paralelo |
+| `docs/src/planet.js` | Planetas, gigantes gasosos, anéis, estrelas, buraco negro |
+| `docs/src/sky.js` | Via Láctea vista de qualquer ponto |
+| `docs/src/post.js` | Atmosfera, nuvens, bloom, dobra |
+| `docs/src/life.js` | Plantas e criaturas |
+| `docs/src/models.js` | Nave, foguete, base, monólitos |
+| `docs/src/audio.js` | Som e música, sintetizados na hora |
 | `tools/build_assets.py` | Refaz texturas e dados a partir das fontes originais |
 
 Fontes e licenças em [CREDITOS.md](CREDITOS.md).

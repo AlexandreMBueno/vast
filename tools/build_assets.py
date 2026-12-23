@@ -1,10 +1,10 @@
-"""Gera os arquivos de assets/ a partir dos downloads originais (ver CREDITOS.md).
+"""Gera os arquivos de docs/assets/ a partir dos downloads originais (ver CREDITOS.md).
 Uso: python3 tools/build_assets.py <pasta_com_downloads>"""
 import sys, csv, json, os
 import numpy as np
 from PIL import Image, ImageEnhance
 Image.MAX_IMAGE_PIXELS = None
-src = sys.argv[1]; root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets')
+src = sys.argv[1]; root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'assets')
 S = lambda f: os.path.join(src, f)
 T = lambda f: os.path.join(root, 'tex', f)
 D = lambda f: os.path.join(root, 'data', f)
