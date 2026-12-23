@@ -36,6 +36,7 @@ O que não é real: o motor de dobra e a velocidade da nave perto de planetas. S
 | Tecla | Ação |
 |---|---|
 | Mouse | Aponta a nave ou o olhar |
+| Segurar o clique | Em voo, olha em volta sem girar a nave |
 | W / S | Acelera / freia |
 | Shift | Impulso; a pé, correr |
 | A / D, Espaço / C | Desliza para os lados, sobe e desce |
@@ -68,6 +69,7 @@ JavaScript puro com [Three.js](https://threejs.org), sem etapa de build. O site 
 | `docs/src/planet.js` | Planetas, gigantes gasosos, anéis, estrelas, buraco negro |
 | `docs/src/sky.js` | Via Láctea vista de qualquer ponto |
 | `docs/src/post.js` | Atmosfera, nuvens, bloom, dobra |
+| `docs/src/meteors.js` | Estrelas cadentes e cometas |
 | `docs/src/life.js` | Plantas e criaturas |
 | `docs/src/models.js` | Nave, foguete, base, monólitos |
 | `docs/src/audio.js` | Som e música, sintetizados na hora |

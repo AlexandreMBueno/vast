@@ -7,6 +7,7 @@ import { genSystem, loadCatalog, starById, SPECIAL, SUN, LY, AU, C, VOYAGER, tem
 import { latLonDir } from './terrain-gen.js';
 import { buildShip, buildRocket, buildPad, buildMonolith, buildApollo, buildVoyager, Particles } from './models.js';
 import { Life } from './life.js';
+import { Meteors } from './meteors.js';
 import { Sound } from './audio.js';
 import { STORY, FINALE, FINALE2, FIRSTS } from './story.js';
 import { clamp, lerp, sstep, noise } from './noise.js';
@@ -28,7 +29,7 @@ export class Game {
     this.keys = {}; this.mx = this.my = 0; this.mode = 'boot'; this.frame = 0; this.t = 0; this.scale = 1; this.ft = 16; this.hooks = {};
     this.P = V(); this.vel = V(); this.shipQ = Q(); this.aimQ = Q(); this.thr = 0; this.camP = V(); this.camQ = Q(); this.camD = 24; this.cock = false; this.blend = 0; this.ref = null; this.shake = 0; this.warp = 0; this.fade = 1; this.fadeT = 1; this.fadeC = V();
     this.views = new Map(); this.target = null; this.auto = false; this.snd = new Sound(); this.snd.vol = this.set.vol; this.snd.mus = this.set.mus;
-    this.stage = 0; this.range = 0; this.disc = {}; this.first = {}; this.sites = []; this.lampOn = false; this.look = { y: 0, p: 0 }; this.speed = this.boost = this.yr = this.eng = this.charge = 0; this.alt = 0;
+    this.stage = 0; this.range = 0; this.disc = {}; this.first = {}; this.sites = []; this.lampOn = false; this.look = { y: 0, p: 0 }; this.freeCam = false; this.fl = { y: 0, p: 0, ty: 0, tp: 0 }; this.speed = this.boost = this.yr = this.eng = this.charge = 0; this.alt = 0;
   }
   async load(progress) {
     const f = async n => { const b = await (await fetch(`assets/data/${n}_h.bin`)).arrayBuffer(); maps[n] = { w: 2048, h: 1024, data: new Int16Array(b) }; };
@@ -40,7 +41,7 @@ export class Game {
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; const s = this.sun.shadow; s.mapSize.set(2048, 2048); s.camera.near = 1; s.camera.far = 900; s.bias = -.0006; s.normalBias = .04; this.scene.add(this.sun, this.sun.target); this.env.shM.value = s.matrix;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x222222, .1); this.scene.add(this.hemi); this.lamp = new THREE.SpotLight(0xfff2dc, 0, 600, .5, .5, 1.6); this.scene.add(this.lamp, this.lamp.target);
     progress(.7, 'Montando a nave'); await new Promise(r => setTimeout(r, 30));
-    this.ship = buildShip(this.n3); this.scene.add(this.ship); this.parts = new Particles(this.n3); this.scene.add(this.parts.mesh); this.pAnchor = V(); this.makeEnv(); this.makeDust(); this.makeDots();
+    this.ship = buildShip(this.n3); this.scene.add(this.ship); this.parts = new Particles(this.n3); this.scene.add(this.parts.mesh); this.pAnchor = V(); this.makeEnv(); this.makeDust(); this.makeDots(); this.meteors = new Meteors(this.scene);
     this.applyQ(); progress(.8, 'Integrando a Via Láctea'); this.loadSystem(SPECIAL.sol); for (const _ of this.sky.bake(this.r, SUN)) await new Promise(r => requestAnimationFrame(r)); progress(1, 'Pronto');
   }
   makeEnv() { // reflexos suaves para metais
@@ -60,7 +61,7 @@ export class Game {
   resize() { const w = innerWidth, h = innerHeight, k = Math.min(devicePixelRatio || 1, 1.5) * this.q.px * this.scale; this.r.setPixelRatio(1); const W = Math.max(320, Math.round(w * k)), H = Math.max(200, Math.round(h * k)); this.r.setSize(W, H, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.post.size(W, H); this.sky.uS.uPx.value = Math.max(.8, H / 1080); }
 
   // ─── sistema estelar ───────────────────────────────────────────────
-  loadSystem(star) {
+  loadSystem(star) { this.meteors?.clear();
     for (const v of this.views.values()) this.dropView(v); this.views.clear(); this.dropSites(); if (this.starV) { this.scene.remove(this.starV.group); this.starV.dispose(); }
     this.sys = genSystem(star); this.star = star; this.sb = { name: star.name, R: star.R, pos: V(), isStar: true, kind: 'star', star, id: star.id };
     this.starV = star.cls === 'BH' ? new BlackHole(star, this.env) : new StarView(star, this.env); this.scene.add(this.starV.group); this.target = null; this.auto = false;
@@ -268,12 +269,17 @@ export class Game {
     this.fade = lerp(this.fade, this.fadeT, damp(this.fadeT ? 2.4 : 1.3, dt)); this.flash = Math.max(0, (this.flash || 0) - dt * 1.4); this.shake = Math.max(0, this.shake - dt * 1.5); if (this.overlay) this.overlay(dt); else this.draw(dt); this.audio(dt); if (this.frame % 900 === 0) this.save();
   }
   updMenu(dt) { const E = this.sys.bodies.find(b => b.key === 'earth'); this.setRef(E); const sd = E.pos.clone().negate().normalize(), pole = V(0, 1, 0).applyQuaternion(E.q), x = V().crossVectors(pole, sd).normalize(), a = 2.02 + this.t * .0045; const d = sd.clone().multiplyScalar(Math.cos(a)).addScaledVector(x, Math.sin(a)).addScaledVector(pole, .16).normalize(); this.camP.copy(d).multiplyScalar(E.R * 1.62); this.P.copy(this.camP); const tan = V().crossVectors(pole, d).normalize().negate(); const f = d.clone().negate().addScaledVector(tan, 1.05).addScaledVector(pole, .42).normalize(); this.camQ.copy(lookQ(f, pole)); this.cam.fov = 48; this.nearest(); }
+  // olhar em volta com o botão do mouse: gira só a câmera; ao soltar, ela volta para trás da nave
+  freeLook(dx, dy) { const F = this.fl, s = .0026 * this.set.sens * (this.cam.fov / 60), y = this.cock ? 2.5 : 1e9; F.ty = clamp(F.ty - dx * s, -y, y); F.tp = clamp(F.tp - dy * s * (this.set.inv ? -1 : 1), -1.35, 1.35); }
+  setFree(on) { const F = this.fl; on = !!on && (this.mode === 'fly' || this.mode === 'warp'); if (on === this.freeCam) return; this.freeCam = on; if (!on) { const w = Math.round(F.y / (2 * Math.PI)) * 2 * Math.PI; F.y -= w; F.ty = F.tp = 0; } else { F.ty = F.y; F.tp = F.p; } }
   updCam(dt) {
+    const F = this.fl; if (this.mode !== 'fly' && this.mode !== 'warp') { this.setFree(false); F.y = F.p = 0; } { const k = damp(this.freeCam ? 18 : 3.2, dt); F.y += (F.ty - F.y) * k; F.p += (F.tp - F.p) * k; if (!this.freeCam && Math.abs(F.y) + Math.abs(F.p) < 1e-4) F.y = F.p = 0; }
+    const LQ = Q().setFromAxisAngle(UP, F.y).multiply(Q().setFromAxisAngle(RIGHT, F.p));
     const bodyUp = this.upv || UP; let p = V(), q = Q(), fov = 60; const m = this.mode;
     if (m === 'walk') { p.copy(this.wp).addScaledVector(this.upv, Math.sin((this.bob || 0)) * .035 * (this.ongr ? 1 : 0)); q.copy(lookQ(this.wf, this.upv)).multiply(Q().setFromAxisAngle(RIGHT, this.wpit)); fov = 68; }
-    else if (this.cock) { p.copy(this.P).add(this.ship.eye.clone().applyQuaternion(this.shipQ)); q.copy(this.shipQ); if (m === 'landed') q.multiply(Q().setFromAxisAngle(UP, this.look.y)).multiply(Q().setFromAxisAngle(RIGHT, this.look.p)); fov = 72 + 10 * (this.boost || 0); }
+    else if (this.cock) { p.copy(this.P).add(this.ship.eye.clone().applyQuaternion(this.shipQ)); q.copy(this.shipQ); if (m === 'landed') q.multiply(Q().setFromAxisAngle(UP, this.look.y)).multiply(Q().setFromAxisAngle(RIGHT, this.look.p)); else q.multiply(LQ); fov = 72 + 10 * (this.boost || 0); }
     else if (m === 'landed' || m === 'land') { const f = FWD.clone().applyQuaternion(this.shipQ), u = bodyUp, h = f.addScaledVector(u, -f.dot(u)).normalize().applyAxisAngle(u, this.look.y); const pi = clamp(this.look.p - .14, -1.2, .12), dir = h.multiplyScalar(Math.cos(pi)).addScaledVector(u, Math.sin(pi)); p.copy(this.P).addScaledVector(dir, -this.camD).addScaledVector(u, 2.2); const b = this.nb, o = b?.solid ? this.walkH(p) : null; if (o && o.h < 1.2) p.addScaledVector(o.up, 1.2 - o.h); q.copy(lookQ(this.P.clone().addScaledVector(u, 1.5).sub(p), u)); }
-    else { const vf = clamp(this.speed / Math.max(1, this.vmax()), 0, 3), D = this.camD * (1 + .12 * vf + .25 * (this.boost || 0)); p.copy(this.P).add(V(0, D * .29, D).applyQuaternion(this.aimQ)); q.copy(this.aimQ).multiply(Q().setFromAxisAngle(RIGHT, -.05)); fov = 60 + 6 * vf + 9 * (this.boost || 0) + this.warp * 28; const b = this.nb; if (b?.solid && this.alt < 300 && this.ground > -1e8) { const o = this.walkH(p); if (o.h < 1.5) p.addScaledVector(o.up, 1.5 - o.h); } }
+    else { const vf = clamp(this.speed / Math.max(1, this.vmax()), 0, 3), D = this.camD * (1 + .12 * vf + .25 * (this.boost || 0)); const O = this.aimQ.clone().multiply(LQ); p.copy(this.P).add(V(0, D * .29, D).applyQuaternion(O)); q.copy(O).multiply(Q().setFromAxisAngle(RIGHT, -.05)); fov = 60 + 6 * vf + 9 * (this.boost || 0) + this.warp * 28; const b = this.nb; if (b?.solid && this.alt < 300 && this.ground > -1e8) { const o = this.walkH(p); if (o.h < 1.5) p.addScaledVector(o.up, 1.5 - o.h); } }
     if (this.blend > 0) { this.blend -= dt; const k = sstep(0, 1, clamp(this.blend / this.blendT, 0, 1)), base = m === 'walk' ? this.wp : this.P; p.lerp(base.clone().add(this.bP), k); q.slerp(this.bQ, k); fov = lerp(fov, this.bF, k); }
     this.camP.copy(p); this.camQ.copy(q); this.cam.fov = lerp(this.cam.fov, fov, this.blend > 0 ? 1 : damp(5, dt));
   }
@@ -310,8 +316,9 @@ export class Game {
     this.updateSites(dt);
     // poeira de velocidade
     const fl = this.mode === 'fly' || this.mode === 'warp', v = this.vel, vs = v.length(), vis = Math.log10(1 + vs) * 13; if (fl && vs > 1) { this.dO.addScaledVector(v, -Math.min(vis, vs) / vs * dt / this.uD.uB.value * -1); this.uD.uV.value.copy(v).multiplyScalar(-Math.min(vis * .13, vs * .06) / vs * (1 + sstep(6, 9, Math.log10(vs)) * 4)); } this.uD.uO.value.set(this.dO.x % 1, this.dO.y % 1, this.dO.z % 1); this.uD.uA.value = fl && this.mode === 'fly' ? sstep(3, 200, vs) * .32 * (1 - this.airD * .8) : 0; this.dust.visible = this.uD.uA.value > .001;
+    this.meteors.update(this, this.paused ? 0 : dt);
     // pós
-    const F = this.post.uf; F.uTime.value = t; F.uWarp.value = this.warp; const lv = Math.log10(Math.max(1, vs) / C + 1e-9); F.uSpeed.value = this.mode === 'fly' ? sstep(-1, 3.4, lv) * .55 + (this.charge || 0) * .5 : 0; F.uFade.value = this.fade; F.uFadeC.value.copy(this.fadeC); F.uFlash.value = this.flash * .9; F.uShake.value = this.shake; F.uExp.value = lerp(1.12, .92, this.day); this.post.ua.uTime.value = t;
+    const F = this.post.uf; F.uTime.value = t; F.uWarp.value = this.warp; const lv = Math.log10(Math.max(1, vs) / C + 1e-9); F.uSpeed.value = this.mode === 'fly' ? (sstep(-1, 3.4, lv) * .55 + (this.charge || 0) * .5) * Math.max(0, Math.cos(this.fl.y) * Math.cos(this.fl.p)) ** 2 : 0; F.uFade.value = this.fade; F.uFadeC.value.copy(this.fadeC); F.uFlash.value = this.flash * .9; F.uShake.value = this.shake; F.uExp.value = lerp(1.12, .92, this.day); this.post.ua.uTime.value = t;
     F.uHeat.value = this.mode === 'launch' && this.L.y < 400 ? this.L.ig * .8 : 0; const sp = sr.clone().negate(), sdist = sp.length(); sp.normalize(); const view = sp.clone().applyQuaternion(cam.quaternion.clone().invert()); let vz = 0; if (view.z < 0) { const f = 1 / Math.tan(cam.fov * Math.PI / 360); F.uSunS.value.set(view.x / -view.z * f / cam.aspect * .5, view.y / -view.z * f * .5, 1); vz = 1; for (const b of this.sys.bodies) { const c = this.rel(b, CP).negate(), pr = c.dot(sp); if (pr > 0 && pr < sdist) { const o = Math.sqrt(Math.max(0, c.lengthSq() - pr * pr)); vz *= sstep(b.R * .9985, b.R * 1.002, o); } } const e = Math.max(Math.abs(F.uSunS.value.x), Math.abs(F.uSunS.value.y)) * 2; vz *= 1 - sstep(.95, 1.25, e); } else F.uSunS.value.z = 0; if (this.star.cls === 'BH') vz = 0; this.fv = lerp(this.fv || 0, vz, damp(12, dt)); F.uVis.value = this.fv * .8; F.uSunCol.value.copy(this.sunCol).multiply(T);
     this.r.info.reset(); this.post.render(this.scene, cam);
   }
