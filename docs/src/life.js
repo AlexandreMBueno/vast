@@ -46,6 +46,15 @@ function rock(r, col) { // pedra lascada: planos de corte + ruído, com normal s
   for (let i = 0; i < p.count; i++) { const v = V(p.getX(i), p.getY(i), p.getZ(i)); let k = 1 + noise(v.x * 1.1 + sd, v.y * 1.1, v.z * 1.1) * .55; for (const [n, d] of cut) { const q = v.dot(n) * k; if (q > d) k *= lerp(1, d / q, .88); } v.multiplyScalar(k * (1 + noise(v.x * 3.5 + sd, v.y * 3.5, v.z * 3.5) * .09 + noise(v.x * 9, v.y * 9 + sd, v.z * 9) * .03)); p.setXYZ(i, v.x, Math.max(v.y * .72, -.45), v.z); }
   g.computeVertexNormals(); return attr(g, col, 0, [9, 0, 0], (x, y, z, c) => mul(c, .82 + .4 * noise(x * 3 + sd, y * 3, z * 3) + .15 * y)); }
 
+const ORE = { ferro: [.42, .17, .08], cobre: [.75, .3, .08], silicio: [.5, .6, .72], gelo: [.5, .8, 1], enxofre: [.85, .7, .06], titanio: [.75, .78, .85], ouro: [1, .66, .12], cristal: [.6, .3, 1] };
+const ORES = { rock: ['ferro', 'silicio', 'titanio', 'ouro'], desert: ['ferro', 'cobre', 'silicio', 'ouro'], temperate: ['ferro', 'cobre', 'silicio', 'titanio'], ocean: ['cobre', 'ferro', 'silicio', 'ouro'], ice: ['gelo', 'silicio', 'cristal', 'titanio'], lava: ['enxofre', 'ferro', 'titanio', 'cristal'], toxic: ['enxofre', 'cobre', 'ouro', 'cristal'], exotic: ['cobre', 'silicio', 'cristal', 'titanio'] };
+function vein(r, rc, m) { // rocha com pepitas do minério à mostra
+  const c = ORE[m], ice = m === 'gelo', b = [rock(r, ice ? [.45, .62, .75] : mul(rc, .75))]; b[0].scale(1, .85, 1); const n = LO ? 6 : 13; for (let i = 0; i < n; i++) { const a = r() * 6.283, e = r() * 1.25 + .05, d = .72 + r() * .1, q = .13 + r() * .17, g = blob(q, .5, r() * 40, 1, 1, 2.2); at(g, Math.cos(a) * Math.cos(e) * d, Math.sin(e) * d * .62 + .03, Math.sin(a) * Math.cos(e) * d); b.push(attr(g, c, ['ouro', 'cristal', 'enxofre'].includes(m) ? .3 : .12, [9, 0, 0])); } return M(b);
+}
+function mound(r, rc) { // monte de terra mexida com pontas de metal antigo
+  const g = blob(1, .35, r() * 40, 3, .34, 1.6), b = [attr(g, mul(rc, .62), 0, [9, 0, 0])]; for (let i = 0; i < 4; i++) { const a = r() * 6.283, d = r() * .5, q = new THREE.BoxGeometry(.05 + r() * .05, .5 + r() * .5, .16 + r() * .12); at(q, Math.cos(a) * d, .3, Math.sin(a) * d, (r() - .5) * 1.1, r() * 3, (r() - .5) * 1.1); b.push(attr(q, [.05, .05, .06], .2, [9, 0, 0]), attr(at(new THREE.BoxGeometry(.03, .03, .03), Math.cos(a) * d, .5 + r() * .1, Math.sin(a) * d), [1, .6, .25], 2)); } return M(b);
+}
+
 // ─── criaturas ───────────────────────────────────────────────────────
 function walker(r, K) {
   const L = 1.2 + r() * 1.6, legs = pick(r, [2, 2, 2, 3, 3, 4]), hip = .8 + r() * 1.7, neck = r() * r() * 2.4 + .25, fat = .28 + r() * .32, head = .16 + r() * .2, tail = .4 + r() * 1.8, b = [], h = hip;
@@ -58,6 +67,23 @@ function walker(r, K) {
   else if (o < .7) for (let i = 0; i < 8; i++) { const t = i / 7, z = lerp(L * .45, -L * .6, t), s = fat * (.5 + .9 * Math.sin(t * PI)); const g = new THREE.ConeGeometry(s * .28, s * 1.3, 5); at(g, 0, h + fat * .95 + s * .3, z, -.45); g.scale(.6, 1, 1); b.push(attr(g, K.glow, K.lum * .5)); }
   else for (const s of [1, -1]) { b.push(attr(tube([V(s * head * .4, hd.y + head * .8, hd.z), V(s * head * 1.2, hd.y + head * 3.2, hd.z + head), V(s * head * 1.8, hd.y + head * 3.6, hd.z + head * 3)], [.022, .014, .01], 5, 3), K.a), attr(at(new THREE.IcosahedronGeometry(head * .26, 1), s * head * 1.8, hd.y + head * 3.6, hd.z + head * 3), K.glow, 2.5)); }
   return { g: M(b), h: hd.y, legs: legs * 2 };
+}
+function crawler(r, K) { // rastejante de carapaça
+  const L = .8 + r() * .7, W = .42 + r() * .25, h = .42 + r() * .3, n = 3 + (r() * 3 | 0), b = [], pat = (x, y, z, c) => mul(mixc(c, K.b, clamp(noise(x * 3, y * 3, z * 4) * 2, 0, 1)), y < h ? .55 : 1);
+  const sg = 4 + (r() * 3 | 0); for (let i = 0; i < sg; i++) { const t = i / (sg - 1), z = lerp(L * .7, -L * .9, t), w = W * (.55 + .6 * Math.sin((t * .8 + .15) * PI)), g = blob(1, .12, r() * 20, 2, 1, 1.4); g.scale(w, w * .5, L / sg * 1.35); b.push(attr(at(g, 0, h + w * .12, z, -.12), K.a, 0, [0, 0, 0], pat)); if (r() < .7) b.push(attr(at(new THREE.ConeGeometry(w * .1, w * .8, 6), 0, h + w * .7, z, -.6), K.pale)); }
+  for (let i = 0; i < n; i++) for (const s of [1, -1]) { const z = lerp(L * .5, -L * .6, i / (n - 1)), ph = (i + (s > 0 ? 0 : 1)) % 2 ? PI : 0, sp = W + .5 + r() * .15; b.push(attr(tube([V(s * W * .6, h, z), V(s * (W + .22), h + .32, z + .05), V(s * sp, h * .5, z + .02), V(s * (sp + .12), .01, z)], [.075, .06, .045, .012], 6, 3), K.a, 0, [1, ph, h], pat)); }
+  for (const s of [1, -1]) b.push(attr(tube([V(s * W * .35, h, L * .85), V(s * W * .7, h - .02, L * 1.15), V(s * W * .18, h - .05, L * 1.42)], [.06, .05, .008], 6, 3), K.pale)); for (let i = 0; i < 4; i++) for (const s of [1, -1]) b.push(attr(at(new THREE.IcosahedronGeometry(.045 - i * .006, 1), s * (.07 + i * .06), h + .17 - i * .015, L * .98 - i * .05), K.glow, 2.6));
+  return { g: M(b), h: h + W * .6, legs: n * 2, shell: 1 };
+}
+function serpent(r, K) { // serpente de solo
+  const L = 2.6 + r() * 2.4, R = .13 + r() * .1, b = [], pat = (x, y, z, c) => mul(Math.sin(z * 7 + noise(x * 4, y * 4, z * 2) * 2) > .35 ? K.b : c, y < R * .7 ? .6 : 1); const p = [], q = []; for (let i = 0; i <= 7; i++) { const t = i / 7; p.push(V(0, R + (t > .8 ? (t - .8) * 2.6 * R * 5 : 0), lerp(-L * .6, L * .4, t))); q.push(R * [.08, .45, .8, 1, 1.05, .95, .75, .9][i]); } const hd = p[7]; p.push(V(0, hd.y + .02, hd.z + R * 2.6)); q.push(R * .35);
+  b.push(attr(tube(p, q, 12, 5), K.a, 0, [5, 0, 0], pat)); for (const s of [1, -1]) { b.push(attr(at(new THREE.IcosahedronGeometry(R * .24, 1), s * R * .62, hd.y + R * .45, hd.z + R * .6), K.glow, 2.6, [5, 0, 0])); b.push(attr(tube([V(s * R * .5, hd.y, hd.z - R), V(s * R * 2.6, hd.y + R * 1.2, hd.z - R * 1.6), V(s * R * 2.2, hd.y - R * .4, hd.z - R * 3)], [R * .5, R * .22, .006], 5, 3), K.glow, K.lum * .5, [5, 0, 0])); } for (let i = 0; i < 7; i++) { const z = lerp(L * .2, -L * .42, i / 6); b.push(attr(at(new THREE.ConeGeometry(R * .22, R * 1.3, 5), 0, R * 2.1, z, -.7), K.pale, 0, [5, 0, 0])); }
+  return { g: M(b), h: hd.y + R, legs: 0, shell: 1 };
+}
+function strider(r, K) { // tripé gigante e manso
+  const H = 2.6 + r() * 1.6, R = .5 + r() * .3, n = 3 + (r() * 3 | 0), b = [], g = blob(R, .25, r() * 30, 3, .72, 1.2); b.push(attr(at(g, 0, H, 0), K.a, 0, [0, 0, 0], (x, y, z, c) => y < H - R * .2 ? mixc(c, K.pale, .6) : mixc(c, K.b, clamp(noise(x * 2, y * 2, z * 2) * 2, 0, 1))));
+  for (let i = 0; i < n; i++) { const a = i / n * 6.283 + .5, c = Math.cos(a), s = Math.sin(a); b.push(attr(tube([V(c * R * .6, H, s * R * .6), V(c * R * 2, H + R * .9, s * R * 2), V(c * R * 2.5, H * .45, s * R * 2.5), V(c * R * 3, 0, s * R * 3)], [R * .2, R * .15, R * .09, R * .13], 7, 4), K.a, 0, [1, i * 6.283 / n, H])); } for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; b.push(attr(at(new THREE.IcosahedronGeometry(R * .09, 1), Math.cos(a) * R * .97, H + R * .1, Math.sin(a) * R * .97), K.glow, 2.4)); } for (let i = 0; i < 6; i++) { const a = r() * 6.283, d = r() * R * .5, l = .5 + r() * .9; b.push(attr(tube([V(Math.cos(a) * d, H - R * .4, Math.sin(a) * d), V(Math.cos(a) * d * 1.3, H - R * .5 - l * .5, Math.sin(a) * d * 1.3), V(Math.cos(a) * d, H - R * .5 - l, Math.sin(a) * d)], [.04, .025, .006], 5, 3), K.glow, .8)); }
+  return { g: M(b), h: H, legs: n };
 }
 function floater(r, K) {
   const b = [], R = .7 + r() * .8, pr = []; for (let i = 0; i <= 12; i++) { const t = i / 12; pr.push(new THREE.Vector2(Math.max(.001, R * Math.sin(t * PI * .56) * (1 + .06 * Math.sin(t * 20))), R * .75 * Math.cos(t * PI * .56))); }
@@ -87,6 +113,7 @@ function material(env, id = 1) {
         else if(k0==0.){ transformed.y+=sin(ph*2.)*.03*am; transformed.x+=sin(ph+position.z*1.4)*.05*am*smoothstep(0.,-2.,position.z); transformed.y+=sin(uTime*.7+seed*8.)*.03*max(position.z,0.); }
         else if(k0==2.) transformed.y+=sin(ph)*abs(position.x)*.75*am;
         else if(k0==3.){ float p=sin(ph)*.5+.5; transformed.xz*=1.-.16*p*smoothstep(.4,-.3,position.y); transformed.y*=1.+.12*p; }
+        else if(k0==5.) transformed.x+=sin(ph*1.6-position.z*2.1)*.24*(.25+am)*smoothstep(2.2,-.4,position.z);
         else if(k0==4.){ float l=-position.y; transformed.xz+=vec2(sin(ph*.7+l*1.4+aX.z),cos(ph*.6+l*1.2+aX.z*2.))*l*.13; } }
       #endif`);
     s.fragmentShader = `precision highp sampler2DArray; uniform sampler2DArray uGnd; uniform float uDay; varying float vGl; varying vec4 vLp; varying vec3 vOn,vTx,vTz; varying vec2 vKs; vec3 gDn; float gCav;
@@ -100,7 +127,7 @@ float vn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mi
 }
 
 const LAYERS = [
-  { k: 'big', cell: 260, rad: 1500, n: 4, h: 0 }, { k: 'small', cell: 34, rad: 150, n: 12, h: 0 }, { k: 'tree', cell: 150, rad: 950, n: 15, h: 1 }, { k: 'plant', cell: 34, rad: 200, n: 13, h: 1 }, { k: 'grass', cell: 13, rad: 72, n: 80, h: 1 },
+  { k: 'big', cell: 260, rad: 1500, n: 4, h: 0 }, { k: 'small', cell: 34, rad: 150, n: 12, h: 0 }, { k: 'tree', cell: 150, rad: 950, n: 15, h: 1 }, { k: 'plant', cell: 34, rad: 200, n: 13, h: 1 }, { k: 'grass', cell: 13, rad: 72, n: 80, h: 1 }, { k: 'ore', cell: 58, rad: 260, n: 2, h: 0 }, { k: 'dig', cell: 105, rad: 230, n: 1, h: 0 },
 ];
 export class Life {
   constructor(b, terr, env) {
@@ -115,17 +142,21 @@ export class Life {
     if (earth) { add('tree', 'tree'); add('tree', 'tree'); add('tree', 'palm'); add('plant', 'fern'); add('plant', 'fern'); add('grass', 'grass'); }
     else if (alive) { const big = ['tree', 'mush', 'coral', 'spire', 'palm', 'mush', 'tree'], sm = ['fern', 'bulb', 'coral', 'fern', 'spire']; add('tree', pick(r, big)); add('tree', pick(r, big)); add('tree', pick(r, big), .5); add('plant', pick(r, sm), 1, [.5, 1.2]); add('plant', 'bulb', .6); add('grass', 'grass', 1, [.8, 1.7]); if (r() < .4) add('plant', 'crystal', .25); }
     else if (['ice', 'toxic', 'lava', 'rock'].includes(b.kind) && !s.tex && r() < .6) { add('plant', 'crystal', 1, [.4, 1.6]); this.species.at(-1).fert = false; this.species.at(-1).rare = .82; }
+    { const r2 = this.r2 = rng(s.seed ^ 0x04e5), l = b.key === 'mars' ? ['ferro', 'cobre', 'silicio', 'gelo'] : b.key === 'earth' ? ['ferro', 'cobre', 'silicio'] : ORES[b.kind] || ORES.rock, W = [1, .8, .55, .4]; if (b.temp < 215 && !l.includes('gelo')) l.push('gelo'); l.forEach((m, i) => { const [g, gl] = this.two(r2, q => vein(q, rc, m)); this.species.push({ layer: 'ore', g, gl, w: W[i] || .5, sc: [.55, 1.25], mat: m }); }); const [g, gl] = this.two(r2, q => mound(q, rc)); this.species.push({ layer: 'dig', g, gl, sc: [.8, 1.3], rare: .35 }); }
     for (const L of LAYERS) for (const sp of this.species.filter(q => q.layer === L.k)) {
       const mk = (g, max, sh) => { g.setAttribute('aPh', new THREE.InstancedBufferAttribute(new Float32Array(max * 2).map((_, i) => i & 1 ? -L.rad : 0), 2)); const m = new THREE.InstancedMesh(g, material(env), max); m.count = 0; m.frustumCulled = false; m.castShadow = sh; m.receiveShadow = true; m.max = max; this.group.add(m); return m; };
-      sp.near = L.k === 'big' ? 200 : L.k === 'tree' ? 62 : L.k === 'grass' ? 1e9 : 26; sp.mesh = mk(sp.g, L.k === 'grass' ? Math.round(7000 * (env.lifeK ?? 1)) : L.k === 'tree' || L.k === 'big' ? 220 : 500, L.k !== 'grass'); sp.far = L.k === 'grass' ? null : mk(sp.gl, Math.round(850 * (env.lifeK ?? 1)), false);
+      sp.near = L.k === 'big' ? 200 : L.k === 'tree' ? 62 : L.k === 'grass' ? 1e9 : L.k === 'ore' ? 60 : 26; sp.mesh = mk(sp.g, L.k === 'grass' ? Math.round(7000 * (env.lifeK ?? 1)) : L.k === 'tree' || L.k === 'big' ? 220 : L.h || L.k === 'small' ? 500 : 90, L.k !== 'grass'); sp.far = L.k === 'grass' ? null : mk(sp.gl, L.cell > 50 && L.cell < 140 ? 200 : Math.round(850 * (env.lifeK ?? 1)), false);
     }
     this.sp = {}; for (const L of LAYERS) this.sp[L.k] = this.species.filter(q => q.layer === L.k);
     this.work = []; this.R = b.R; this.vegOn = alive;
     // fauna
     this.fauna = []; if (alive && !earth) { const hs = h0 + .5, mk = (fn, n, kind, sc) => { const k = { a: hsl(hs + r() * .35, .25 + r() * .5, .2 + r() * .25), b: hsl(hs + r() * .5, .3 + r() * .5, .25 + r() * .3), pale: hsl(hs + .1, .3, .6), glow: hsl(h0 + r(), .95, .6), lum, st: r() < .5 }, o = fn(r, k), size = sc[0] + r() * (sc[1] - sc[0]); this.addFauna(o, n, kind, size, r); };
-      mk(walker, 9, 'walk', [.7, 1.5]); if (r() < .7) mk(walker, 4, 'walk', [2.4, 6]); if (r() < .6) mk(walker, 8, 'walk', [.25, .5]); if (r() < .75) mk(floater, 10, 'float', [.7, 2.4]); mk(flyer, 16, 'fly', [.6, 2]); }
-    else if (earth) this.addFauna(flyer(r, { a: [.05, .05, .055], b: [.07, .07, .075], glow: [.2, .2, .2], pale: [.6, .6, .6], lum: 0 }), 14, 'fly', .55, r, { name: 'Urubu', desc: 'Coragyps atratus. Plana nas correntes quentes de Alcântara desde antes dos foguetes.' });
+      mk(walker, 9, 'walk', [.7, 1.5]); if (r() < .7) mk(walker, 4, 'walk', [2.4, 6]); if (r() < .6) mk(walker, 8, 'walk', [.25, .5]); if (r() < .75) mk(floater, 10, 'float', [.7, 2.4]); mk(flyer, 16, 'fly', [.6, 2]);
+      const r4 = rng(s.seed ^ 0x7e4a), tp = [[0, 1, 1, 2], [0, 0, 2, 2], [1, 1, 0]]; this.fauna.forEach(F => { F.tmp = F.kind !== 'walk' ? 0 : pick(r4, tp[F.size > 2.2 ? 1 : F.size < .55 ? 2 : 0]); }); const nw = (fn, n, sc, tm) => { const k = { a: hsl(hs + .2 + r4() * .4, .2 + r4() * .5, .14 + r4() * .2), b: hsl(hs + r4() * .5, .4 + r4() * .5, .25 + r4() * .3), pale: hsl(hs + .1, .25, .62), glow: hsl(h0 + r4(), .95, .6), lum }, o = fn(r4, k); this.addFauna(o, n, 'walk', sc[0] + r4() * (sc[1] - sc[0]), r4); Object.assign(this.fauna.at(-1), { tmp: tm, shell: o.shell }); };
+      if (r4() < .8) nw(crawler, 6, [.8, 2.2], r4() < .75 ? 3 : 2); if (r4() < .6) nw(serpent, 5, [.8, 1.9], r4() < .7 ? 3 : 1); if (r4() < .5) nw(strider, 4, [1.2, 3.6], 0); this.fauna.forEach(F => this.temper(F)); }
+    else if (earth) this.addFauna(flyer(r, { a: [.05, .05, .055], b: [.07, .07, .075], glow: [.2, .2, .2], pale: [.6, .6, .6], lum: 0 }), 14, 'fly', .55, r, { name: 'Urubu', desc: 'Coragyps atratus. Plana nas correntes quentes de Alcântara desde antes dos foguetes.' }); for (const F of this.fauna) if (!F.hp) { F.tmp = 0; const d = F.desc; this.temper(F); F.desc = d; }
   }
+  temper(F) { F.hp = Math.round(10 + 16 * F.size * Math.sqrt(F.h)); F.dmg = Math.min(34, 6 + F.size * 6); F.run = F.tmp === 3 ? 5.4 + (F.name.length % 4) * .5 : 4.6; F.blood = [.35, .6, .5]; F.desc += [' Dócil.', ' Arisca: foge de quem chega perto.', ' Territorial: encara, avisa e ataca quem insiste.', ' Predadora: caça o que se mexe.'][F.tmp]; }
   two(r, f) { const s = r() * 4e9; LO = false; const a = f(rng(s)); LO = true; const b = f(rng(s)); LO = false; return [a, b]; }
   lore(r, type, b) { const n = { tree: 'Árvore', palm: 'Palma', mush: 'Fungo gigante', coral: 'Coral terrestre', spire: 'Agulha viva', fern: 'Samambaia', bulb: 'Lanterna', crystal: 'Cristal', grass: 'Relva' }[type]; return { name: `${n} ${b.surf.map === 'earth' ? '' : makeName(r)}`.trim(), desc: type === 'crystal' ? 'Formação mineral que cresce alguns milímetros por século.' : pick(r, PHAB), sci: true }; }
   addFauna(o, n, kind, size, r, lore) {
@@ -138,11 +169,11 @@ export class Life {
   build(L, f, i, j, S) {
     const r = rng(hash(this.b.surf.seed, f, i, j, L.cell)), out = [], clr = L.k === 'grass' ? 0 : L.k === 'small' ? 8 : 24, sp = this.sp[L.k], d = [0, 0, 0], e = [0, 0, 0], liq = this.b.surf.liquid, tot = sp.reduce((a, q) => a + (q.w || 1), 0), rare = r();
     for (let n = 0; n < L.n; n++) {
-      const u = -1 + 2 * (i + r()) / S, v = -1 + 2 * (j + r()) / S; let w = r() * tot, q = sp[0]; for (const x of sp) { q = x; if ((w -= x.w || 1) < 0) break; } const r1 = r(), r2 = r(), r3 = r(); if (q.rare && rare < q.rare) continue;
+      const u = -1 + 2 * (i + r()) / S, v = -1 + 2 * (j + r()) / S; let w = r() * tot, q = sp[0]; for (const x of sp) { q = x; if ((w -= x.w || 1) < 0) break; } const r1 = r(), r2 = r(), r3 = r(), key = L.k + f + ',' + i + ',' + j + ',' + n; if (this.gone?.has(key)) continue; if (q.rare && rare < q.rare) continue;
       faceDir(f, u, v, d); const h = this.t.T.height(d[0], d[1], d[2], .5); if (liq && h < (L.h ? 1.2 : .1)) continue; if (clr && this.clear?.some(c => Math.hypot(c.x - d[0], c.y - d[1], c.z - d[2]) * this.R < clr)) continue;
       const dl = 2.5 / this.R * 1.27; faceDir(f, u + dl, v, e); const hx = this.t.T.height(e[0], e[1], e[2], .5); faceDir(f, u, v + dl, e); const hy = this.t.T.height(e[0], e[1], e[2], .5), sl = Math.hypot(hx - h, hy - h) / 2.5;
       if (q.fert) { const c = this.t.T.color(d[0], d[1], d[2], h, Math.min(1, sl), 1); let fe = c[3]; if (L.k === 'tree') fe = fe * (.35 + .9 * clamp(noise(d[0] * this.R / 420, d[1] * this.R / 420, d[2] * this.R / 420) * 1.6 + .4, 0, 1)); if (r1 > fe || sl > .75) continue; if (this.b.key === 'earth' && this.pad && this.pad(d) < 420) continue; } else if (this.pad && this.pad(d) < 300) continue;
-      const s = q.pow ? q.sc[0] + (q.sc[1] - q.sc[0]) * Math.pow(r2, q.pow) : lerp(q.sc[0], q.sc[1], r2); out.push({ q, x: d[0] * (this.R + h), y: d[1] * (this.R + h), z: d[2] * (this.R + h), s, a: r3 * 6.283, rk: !L.h });
+      const s = q.pow ? q.sc[0] + (q.sc[1] - q.sc[0]) * Math.pow(r2, q.pow) : lerp(q.sc[0], q.sc[1], r2); out.push({ q, x: d[0] * (this.R + h), y: d[1] * (this.R + h), z: d[2] * (this.R + h), s, a: r3 * 6.283, rk: !L.h, key });
     } return out;
   }
   update(camL, camW, t, dt, player) { // camL: câmera em coords do planeta; camW: câmera relativa ao centro (mundo)
@@ -158,10 +189,16 @@ export class Life {
     if (this.fauna.length) this.animals(camL, camW, t, dt, player, d);
   }
   rebuild(camL) {
-    this.anchor.copy(camL); const cnt = new Map(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), qa = new THREE.Quaternion(), Y = V(0, 1, 0), n = V(), p = V(), s = V(); this.near = [];
-    for (const c of this.cells.values()) if (c.o) for (const o of c.o) { const D2 = (o.x - camL.x) ** 2 + (o.y - camL.y) ** 2 + (o.z - camL.z) ** 2; if (this.shipL && o.q.layer !== 'grass' && (o.x - this.shipL.x) ** 2 + (o.y - this.shipL.y) ** 2 + (o.z - this.shipL.z) ** 2 < 110) continue; const me = !o.q.far || (D2 < o.q.near ** 2 && (cnt.get(o.q.mesh) || 0) < o.q.mesh.max) ? o.q.mesh : o.q.far, k = cnt.get(me) || 0; if (k >= me.max) continue; cnt.set(me, k + 1); n.set(o.x, o.y, o.z).normalize(); q.setFromUnitVectors(Y, n).multiply(qa.setFromAxisAngle(Y, o.a)); p.set(o.x - camL.x, o.y - camL.y, o.z - camL.z).applyQuaternion(this.q); m.compose(p, qa.copy(this.q).multiply(q), s.setScalar(o.s)); me.setMatrixAt(k, m); if (o.q.sci && o.q.type !== 'grass' && p.lengthSq() < 9e4) this.near.push(o); }
+    this.anchor.copy(camL); const cnt = new Map(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), qa = new THREE.Quaternion(), Y = V(0, 1, 0), n = V(), p = V(), s = V(); this.near = []; this.touch = [];
+    for (const c of this.cells.values()) if (c.o) for (const o of c.o) { const D2 = (o.x - camL.x) ** 2 + (o.y - camL.y) ** 2 + (o.z - camL.z) ** 2; if (this.shipL && o.q.layer !== 'grass' && (o.x - this.shipL.x) ** 2 + (o.y - this.shipL.y) ** 2 + (o.z - this.shipL.z) ** 2 < 110) continue; if (D2 < 90000 && o.q.layer !== 'grass') this.touch.push(o); const me = !o.q.far || (D2 < o.q.near ** 2 && (cnt.get(o.q.mesh) || 0) < o.q.mesh.max) ? o.q.mesh : o.q.far, k = cnt.get(me) || 0; if (k >= me.max) continue; cnt.set(me, k + 1); n.set(o.x, o.y, o.z).normalize(); q.setFromUnitVectors(Y, n).multiply(qa.setFromAxisAngle(Y, o.a)); p.set(o.x - camL.x, o.y - camL.y, o.z - camL.z).applyQuaternion(this.q); m.compose(p, qa.copy(this.q).multiply(q), s.setScalar(o.s)); me.setMatrixAt(k, m); if (o.q.sci && o.q.type !== 'grass' && p.lengthSq() < 9e4) this.near.push(o); }
     for (const s of this.species) for (const k of [s.mesh, s.far]) if (k) { k.count = cnt.get(k) || 0; k.instanceMatrix.needsUpdate = true; }
   }
+  // ─── contato: o que a mira alcança ───
+  hitObject(c, f, reach) { let b = null, bd = 1e9; const p = V(), v = V(); for (const o of this.touch || []) { if ((o.x - c.x) ** 2 + (o.y - c.y) ** 2 + (o.z - c.z) ** 2 > 400) continue; const L = o.q.layer, tr = L === 'tree', R = L === 'big' || L === 'small' || L === 'ore' ? o.s * .95 + .06 : L === 'dig' ? o.s * .8 : tr ? .5 + o.s * .25 : .35 + o.s * .35, l = Math.hypot(o.x, o.y, o.z); for (let k = 0; k < (tr ? 4 : 1); k++) { const h = tr ? .4 + k * .8 : L === 'plant' ? .35 * o.s : o.s * .2; p.set(o.x, o.y, o.z).multiplyScalar(1 + h / l); v.copy(p).sub(c); const t = Math.max(0, v.dot(f)), d2 = v.lengthSq() - t * t; if (d2 > R * R) continue; const d = Math.max(0, t - Math.sqrt(R * R - d2)); if (d < reach && d < bd) { bd = d; b = { o, d, p: c.clone().addScaledVector(f, d) }; } } } return b; }
+  hitAnimal(c, f, reach) { let b = null, bd = 1e9; for (const F of this.fauna) if (F.mesh.visible) for (const a of F.A) { if (!a || a.dead) continue; const v = a.p.clone().addScaledVector(a.dir, F.kind === 'walk' ? F.h * .5 : 0).sub(c), R = Math.max(.55, F.h * .55), t = Math.max(0, v.dot(f)), d2 = v.lengthSq() - t * t; if (d2 > R * R) continue; const d = Math.max(0, t - Math.sqrt(R * R - d2)); if (d < reach && d < bd) { bd = d; b = { F, a, d, p: c.clone().addScaledVector(f, d) }; } } return b; }
+  remove(o) { (this.gone ||= new Set()).add(o.key); for (const c of this.cells.values()) if (c.o) { const i = c.o.indexOf(o); if (i >= 0) { c.o.splice(i, 1); break; } } this.rebuild(this.anchor.clone()); }
+  find(c, R, f) { return (this.touch || []).filter(o => f(o) && (o._d = Math.hypot(o.x - c.x, o.y - c.y, o.z - c.z)) < R).sort((a, b) => a._d - b._d); }
+  scare(c, R) { for (const F of this.fauna) if (F.tmp < 2) for (const a of F.A) if (a && a.p.distanceTo(c) < R) a.flee = 5; }
   animals(camL, camW, t, dt, player, up) {
     const R = this.R, m = new THREE.Matrix4(), q = new THREE.Quaternion(), X = V(), Z = V(), n = V(), p = V(), s = V(), r = Math.random, alt = camL.length() - R - this.height(up); const vis = alt < 900;
     for (const F of this.fauna) {
@@ -169,19 +206,25 @@ export class Life {
       for (let i = 0; i < F.n; i++) {
         let a = F.A[i]; const D = a ? a.p.distanceTo(camL) : 1e9;
         if (!a || D > far * 1.5) { const g = r() * 6.28, dd = far * (.18 + .8 * r()), t1 = V(up.y, -up.x, .01).normalize(), t2 = V().crossVectors(up, t1), dir = up.clone().addScaledVector(t1, Math.cos(g) * dd / R).addScaledVector(t2, Math.sin(g) * dd / R).normalize(); const h = this.height(dir); if (this.b.surf.liquid && h < 1 && F.kind === 'walk') { F.A[i] = null; continue; }
-          a = F.A[i] = { dir, h: Math.max(h, 0), hd: t1.clone().multiplyScalar(Math.cos(g)).addScaledVector(t2, Math.sin(g)), ph: r() * 6, v: 0, tv: 0, nx: 0, s: F.size * (.75 + r() * .5), alt: F.kind === 'fly' ? 25 + r() * 60 : F.kind === 'float' ? 3 + r() * 14 : 0, p: V(), k: r(), am: 0 }; }
+          a = F.A[i] = { dir, h: Math.max(h, 0), hd: t1.clone().multiplyScalar(Math.cos(g)).addScaledVector(t2, Math.sin(g)), ph: r() * 6, v: 0, tv: 0, nx: 0, s: F.size * (.75 + r() * .5), alt: F.kind === 'fly' ? 25 + r() * 60 : F.kind === 'float' ? 3 + r() * 14 : 0, p: V(), k: r(), am: 0, hp: F.hp, ang: 0, wr: 0, cd: 0, flee: 0, lg: 0 }; }
         a.nx -= dt; const fly = F.kind === 'fly', fl = F.kind === 'float'; if (a.nx < 0) { a.nx = 2 + r() * 7; a.tv = fly ? 9 + r() * 6 : fl ? .4 + r() * .8 : r() < .4 ? 0 : (.6 + r() * .9) * Math.sqrt(F.size); a.turn = (r() - .5) * (fly ? .5 : .7); }
-        if (player && F.kind === 'walk' && D < 3 + F.h && F.h < 2.2) { a.tv = 4.5; a.nx = 2; const aw = a.p.clone().sub(camL).normalize(); a.hd.lerp(aw, dt * 3); }
+        if (a.dead) { a.dead += dt; a.tv = 0; a.v *= .9; if (a.alt > 0) a.alt = Math.max(0, a.alt - dt * a.dead * 9); if (a.dead > 9) { F.A[i] = null; F.mesh.setMatrixAt(i, m.makeScale(0, 0, 0)); continue; } }
+        else if (F.kind === 'walk') { // temperamento
+          const tm = F.tmp || 0; if (a.hurt) { a.hurt = 0; if (tm > 1) a.ang = 16; else a.flee = 8; } if (!player) a.ang = 0; a.cd -= dt; a.flee -= dt; a.lg = Math.max(0, a.lg - dt * 3); const to = camL.clone().sub(a.p), vz = to.dot(a.dir), rch = 1.7 + F.size * .7;
+          if (player) { if (tm === 1 && D < 9 + F.h) a.flee = Math.max(a.flee, 2.5); if (tm === 3 && D < 36) { if (a.ang <= 0) this.env.growl?.(F); a.ang = 9; } if (tm === 2 && a.ang <= 0) { if (D < 9 + F.h * 1.5) { if (!a.wr) this.env.growl?.(F); a.wr += dt; a.tv = 0; a.nx = .5; a.hd.lerp(to, dt * .6 / Math.max(1, D) * 4); if (a.wr > 2.6 || D < 2.5 + F.h * .8) { a.ang = 11; a.wr = 0; } } else a.wr = Math.max(0, a.wr - dt); } }
+          if (a.ang > 0) { a.ang -= dt; a.nx = .3; a.turn = 0; a.hd.lerp(to.clone().normalize(), Math.min(1, dt * 5)); const flat = Math.sqrt(Math.max(0, to.lengthSq() - vz * vz)); a.tv = flat < rch * .75 ? 0 : F.run; if (flat < rch && vz < 2.6 + F.h && a.cd <= 0) { a.cd = 1.35; a.lg = 1; this.env.bite?.(F, a, F.dmg); } if (D > 70) a.ang = 0; }
+          else if (a.flee > 0) { a.tv = Math.max(4.4, 3.5 * Math.sqrt(F.size)); a.nx = .5; a.turn = 0; a.hd.lerp(to.negate().normalize(), Math.min(1, dt * 3)); } }
+        else if (a.hurt) { a.hurt = 0; a.alt += 4; }
         a.v += (a.tv - a.v) * Math.min(1, dt * 2); a.hd.applyAxisAngle(a.dir, (a.turn || 0) * dt); a.hd.addScaledVector(a.dir, -a.hd.dot(a.dir)).normalize(); const nd = a.dir.clone().addScaledVector(a.hd, a.v * dt / R).normalize(); const h = this.height(nd);
         if (F.kind === 'walk' && ((this.b.surf.liquid && h < .6) || Math.abs(h - a.h) > a.v * dt * 1.6 + .25)) { a.hd.applyAxisAngle(a.dir, 1.2 * dt * 3); if (this.b.surf.liquid && h < .6) a.hd.negate(); } else { a.dir.copy(nd); a.h += (Math.max(h, this.b.surf.liquid ? 0 : -1e5) - a.h) * Math.min(1, dt * (F.kind === 'walk' ? 14 : 1)); }
         a.ph += dt * (fly ? 7 + a.k * 3 : fl ? 1.6 : a.v * 3.4 / Math.max(.3, F.size * 1.1)); const bob = fl ? Math.sin(t * .5 + i) * 1.2 : fly ? Math.sin(t * .3 + i * 2) * 6 : 0; a.p.copy(a.dir).multiplyScalar(R + a.h + a.alt + bob);
-        Z.copy(a.hd); X.crossVectors(a.dir, Z).normalize(); m.makeBasis(X, a.dir, Z); q.setFromRotationMatrix(m); if (fly) q.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), -(a.turn || 0) * 1.4)); q.premultiply(this.q); p.copy(a.p).applyQuaternion(this.q).sub(camW); m.compose(p, q, s.setScalar(a.s)); F.mesh.setMatrixAt(i, m); ph.setXY(i, a.ph, fly ? 1 : fl ? 1 : Math.min(1, a.v * 1.2 / Math.sqrt(F.size)));
+        Z.copy(a.hd); X.crossVectors(a.dir, Z).normalize(); m.makeBasis(X, a.dir, Z); q.setFromRotationMatrix(m); if (a.dead) q.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), Math.min(1.45, a.dead * 3))); else if (a.lg) { a.p.addScaledVector(Z, Math.sin(a.lg * PI) * .5 * F.size); } if (fly) q.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), -(a.turn || 0) * 1.4)); q.premultiply(this.q); p.copy(a.p).applyQuaternion(this.q).sub(camW); m.compose(p, q, s.setScalar(a.s * (a.fl > 0 ? 1.06 : 1) * (a.dead > 7 ? Math.max(.01, 1 - (a.dead - 7) / 2) : 1))); a.fl -= dt; F.mesh.setMatrixAt(i, m); ph.setXY(i, a.ph, fly ? 1 : fl ? 1 : Math.min(1, a.v * 1.2 / Math.sqrt(F.size)));
       }
       let c = 0; for (let i = 0; i < F.n; i++) if (!F.A[i]) F.mesh.setMatrixAt(i, m.makeScale(0, 0, 0)); F.mesh.count = F.n; F.mesh.instanceMatrix.needsUpdate = true; ph.needsUpdate = true;
     }
   }
   candidates(camL) { // o que dá para escanear
-    const out = []; for (const F of this.fauna) if (F.mesh.visible) for (const a of F.A) if (a && a.p.distanceToSquared(camL) < 160 ** 2) out.push({ s: F, p: a.p.clone().addScaledVector(a.dir, F.kind === 'walk' ? F.h * .5 : 0), r: Math.max(1, F.h * .6), bonus: 3 });
+    const out = []; for (const F of this.fauna) if (F.mesh.visible) for (const a of F.A) if (a && !a.dead && a.p.distanceToSquared(camL) < 160 ** 2) out.push({ s: F, p: a.p.clone().addScaledVector(a.dir, F.kind === 'walk' ? F.h * .5 : 0), r: Math.max(1, F.h * .6), bonus: 3 });
     for (const o of this.near || []) { const p = V(o.x, o.y, o.z), d = p.distanceTo(camL); if (d < 60) { const tall = o.q.layer === 'tree'; p.multiplyScalar(1 + (tall ? 3 * o.s : .4) / p.length()); out.push({ s: o.q, p, r: tall ? 2.5 : .6, bonus: 0 }); } } return out;
   }
   dispose() { this.group.traverse(o => { if (o.isInstancedMesh) { o.geometry.dispose(); o.dispose(); } }); }

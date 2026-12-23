@@ -25,8 +25,12 @@
   <section id="env"></section>
   <section id="spd"><div id="thr"><i></i></div><div><strong id="sv">0</strong><em id="su">m/s</em><p id="alt"></p></div></section>
   <section id="tgt"></section>
+  <div id="mine"><b></b><i><u></u></i><span></span></div>
+  <div id="loot"></div>
+  <div id="suit"><div class="bars"><p class="hp"><span>Saúde</span><i><u></u></i></p><p class="o2"><span>Oxigênio</span><i><u></u></i></p><p class="th"><span>Traje</span><i><u></u></i></p></div><div id="hot"></div></div>
   <div id="keys"></div>
 </div>
+<div id="hurt"></div>
 <div id="count"></div>
 <div id="prompt"></div>
 <div id="warn"></div>
@@ -40,8 +44,9 @@
   <h1>VAST</h1>
   <p class="tag">A galáxia inteira, em escala real. Quase tudo é silêncio.</p>
   <nav>
-    <button type="button" data-a="cont">Continuar</button>
+    <button type="button" data-a="cont">Continuar jornada</button>
     <button type="button" data-a="new">Nova jornada</button>
+    <button type="button" data-a="fcont">Continuar exploração livre</button>
     <button type="button" data-a="free">Exploração livre</button>
     <button type="button" data-a="ctl">Controles</button>
     <button type="button" data-a="set">Ajustes</button>
@@ -51,13 +56,20 @@
 <div id="panel" class="off" role="dialog" aria-modal="true"><div class="box"></div></div>
 
 <div id="map" class="off">
-  <header><button type="button" data-t="gal">Galáxia</button><button type="button" data-t="sis">Sistema</button><button type="button" data-t="dia">Diário</button><button type="button" class="x" data-t="x">Fechar <kbd>M</kbd></button></header>
+  <header><button type="button" data-t="gal">Galáxia</button><button type="button" data-t="sis">Sistema</button><button type="button" data-t="con">Conquistas</button><button type="button" data-t="dia">Diário</button><button type="button" class="x" data-t="x">Fechar <kbd>M</kbd></button></header>
   <div id="labels"></div>
-  <div id="places"><input id="find" type="search" placeholder="Buscar estrela" aria-label="Buscar estrela" autocomplete="off"><div id="plist"></div></div>
+  <div id="places"><input id="find" type="search" placeholder="Buscar planeta, estrela, nebulosa…" aria-label="Buscar planeta, estrela, nebulosa ou buraco negro" autocomplete="off"><div id="flt" class="chips"></div><p id="fhelp"></p><div id="plist"></div></div>
   <div id="sel"></div>
   <p id="mhelp">Arraste para girar. Role para aproximar. Clique numa estrela para ver o que há lá.</p>
   <div id="sys"><canvas id="orb"></canvas><div id="blist"></div></div>
   <div id="log"></div>
+  <div id="ach"></div>
+</div>
+
+<div id="bag" class="off">
+  <header><button type="button" data-t="moc">Mochila</button><button type="button" data-t="fab">Fabricar</button><button type="button" data-t="nav">Nave</button><button type="button" class="x" data-t="x">Fechar <kbd>I</kbd></button></header>
+  <div id="bagb"></div>
+  <div id="cur"></div>
 </div>
 
 <div id="load"><h1>VAST</h1><div class="bar"><i></i></div><p>Iniciando</p></div>

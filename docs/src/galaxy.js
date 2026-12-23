@@ -112,6 +112,17 @@ sp('carina', { name: 'Eta Carinae', pos: NEBULAE[2].pos.clone().add(V(20, 8, -30
 sp('crab', { name: 'Pulsar do Caranguejo', pos: NEBULAE[3].pos.clone(), cls: 'NS', T: 8e5, R: 12000, L: .01, desc: 'O cadáver de uma estrela que os chineses viram explodir em 1054. Gira 30 vezes por segundo.' });
 sp('cygnus', { name: 'Cygnus X-1', pos: radec(299.59, 35.2, 7200).add(SUN), cls: 'BH', T: 0, R: 62e3, L: .0001, desc: 'O primeiro buraco negro que a humanidade reconheceu.' });
 sp('sgra', { name: 'Sagitário A*', pos: V(0, 0, 0), cls: 'BH', T: 0, R: 1.27e10, L: .0001, desc: 'O centro de tudo. Quatro milhões de sóis em silêncio.' });
+const bh = (key, name, ra, de, ly, M, desc) => sp(key, { name, pos: radec(ra, de, ly).add(SUN), cls: 'BH', T: 0, R: 2950 * M, L: .0001, desc }); // buracos negros reais; raio = massa
+bh('gaia1', 'Gaia BH1', 262.171, -.581, 1560, 9.62, 'O buraco negro mais próximo que conhecemos. Silencioso: foi achado pelo balanço da estrela ao lado.');
+bh('bh2gaia', 'Gaia BH2', 207.57, -59.239, 3800, 8.9, 'Uma gigante vermelha gira em volta dele a cada três anos e meio.');
+bh('m33gaia3', 'Gaia BH3', 294.828, 14.931, 1926, 32.7, 'Trinta e três sóis de massa, quase ao lado de casa. Descoberto só em 2024.');
+bh('v404', 'V404 Cygni', 306.016, 33.867, 7800, 9, 'Em 2015 acordou e, por duas semanas, foi a fonte de raios X mais forte do céu.');
+bh('a0620', 'A0620-00', 95.686, -.346, 3460, 6.6, 'Dorme quase o tempo todo. A última erupção foi em 1975.');
+bh('groj1655', 'GRO J1655-40', 253.5, -39.846, 11000, 5.4, 'Atravessa a galáxia a 112 km/s, chutado pela explosão que o criou.');
+bh('grs19', 'GRS 1915+105', 288.798, 10.946, 28000, 12.4, 'Gira mais de mil vezes por segundo. Pulsa em um ritmo que lembra um coração.');
+bh('xtej1118', 'XTE J1118+480', 169.545, 48.037, 5500, 7, 'Fugitivo do halo: passa rasante pelo disco da galáxia.');
+bh('kv4641', 'V4641 Sagittarii', 274.84, -25.407, 20000, 6.4, 'Lança jatos que parecem mais rápidos que a luz. Só parecem.');
+bh('maxij', 'MAXI J1820+070', 275.091, 7.185, 9600, 8.5, 'Descoberto em 2018, tão brilhante que amadores o viram.');
 sp('beira', { name: 'A Sentinela', pos: V(-31000, 58000, 21000), cls: 'K', T: 4600, R: .75 * RSUN, L: .3, desc: 'Uma estrela expulsa da galáxia, vagando sozinha no vazio.' });
 
 export async function loadCatalog() {

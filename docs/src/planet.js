@@ -144,6 +144,7 @@ void main(){ vec3 d=cubeDir(); float v;
 // materiais de cada tipo de mundo: chão, chão alternativo, encosta, vegetação
 const LAYK = { rock: [LAY.po, LAY.cascalho, LAY.rocha, LAY.solo], desert: [LAY.areia, LAY.cascalho, LAY.estratos, LAY.solo], temperate: [LAY.cascalho, LAY.areia, LAY.rocha, LAY.solo], ocean: [LAY.areia, LAY.cascalho, LAY.rocha, LAY.solo], exotic: [LAY.areia, LAY.placas, LAY.estratos, LAY.solo], ice: [LAY.neve, LAY.placas, LAY.rocha, LAY.neve], lava: [LAY.placas, LAY.cascalho, LAY.rocha, LAY.placas], toxic: [LAY.placas, LAY.po, LAY.estratos, LAY.solo], mars: [LAY.po, LAY.cascalho, LAY.estratos, LAY.po], venus: [LAY.placas, LAY.estratos, LAY.rocha, LAY.po] };
 let IDX = null, GEOS = 0;
+const NOP = () => { };
 export class Terrain {
   static n = 0;
   constructor(b, env) {
@@ -164,7 +165,7 @@ export class Terrain {
     };
     this.mat = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: TV, fragmentShader: TF });
     this.roots = []; for (let f = 0; f < 6; f++) this.roots.push(this.node(f, 0, 0, 0));
-    this.cam = v3(); this.hMax = this.s.map ? 12000 : this.s.amp * 2.6; this.lod = 3.2; this.qi = b.q.clone().invert();
+    this.vis = []; this.cam = v3(); this.hMax = this.s.map ? 12000 : this.s.amp * 2.6; this.lod = 3.2; this.qi = b.q.clone().invert();
   }
   node(f, L, i, j) {
     const S = 2 ** L, d = faceDir(f, -1 + 2 * (i + .5) / S, -1 + 2 * (j + .5) / S);
@@ -176,7 +177,7 @@ export class Terrain {
     g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3)); g.setAttribute('aN', new THREE.BufferAttribute(m.nor, 4, true)); g.setAttribute('aC', new THREE.BufferAttribute(m.col, 4, true)); g.setAttribute('aHM', new THREE.BufferAttribute(m.hm, 2));
     g.boundingSphere = new THREE.Sphere(v3(), m.rad);
     const e = new THREE.Mesh(g, this.mat), c = v3(...m.c), F = FACES[n.f], u = this.u, P = 32768, off = v3(c.x % P, c.y % P, c.z % P), ax = v3(...F[1]), ay = v3(...F[2]);
-    e.quaternion.copy(this.b.q); e.visible = false; n.mesh = e; n.c = c; n.hc = (m.mn + m.mx) / 2; n.born = 0; n.asked = false; this.count++;
+    e.quaternion.copy(this.b.q); e.updateMatrix(); e.matrixWorld.copy(e.matrix); e.matrixAutoUpdate = e.matrixWorldAutoUpdate = false; e.updateMatrixWorld = e.updateWorldMatrix = NOP; e.visible = false; n.cw = c.clone().applyQuaternion(this.b.q); n.mesh = e; n.c = c; n.hc = (m.mn + m.mx) / 2; n.born = 0; n.asked = false; this.count++;
     e.onBeforeRender = () => { u.uC.value.copy(c); u.uOff.value.copy(off); u.uCamL.value.copy(this.cam).sub(c); u.uAx.value.copy(ax); u.uAy.value.copy(ay); u.uMorph.value = Math.max(0, 1 - (this.env.time.value - n.born) / .45); this.mat.uniformsNeedUpdate = true; };
     this.group.add(e);
   }
@@ -193,17 +194,17 @@ export class Terrain {
       if (ok) { for (const k of n.kids) k.cul ? this.hide(k) : this.visit(k); if (n.mesh) n.mesh.visible = false; return; }
       for (const k of n.kids) this.hide(k);
     } else if (n.kids) { for (const k of n.kids) this.hide(k); if (this.frame - (n.kseen || 0) > 0 && n.kids.every(k => this.frame - k.seen > 500)) { n.kids.forEach(k => this.free(k)); n.kids = null; } }
-    if (n.mesh) { if (!n.mesh.visible) { n.mesh.visible = true; if (!n.born) n.born = this.env.time.value; } this.shown++; } else this.want(n, dist);
+    if (n.mesh) { if (!n.mesh.visible) { n.mesh.visible = true; if (!n.born) n.born = this.env.time.value; } this.shown++; this.vis.push(n); } else this.want(n, dist);
   }
   hide(n) { if (n.mesh) n.mesh.visible = false; if (n.kids) for (const k of n.kids) this.hide(k); }
   want(n, d) { n.pri = d / n.size + n.L * .15; if (!n.asked) { n.asked = true; pool.ask(n); this.pending++; } else this.pending++; }
   update(relCam, frame) { // relCam: câmera relativa ao centro, eixos do mundo (double)
   this.frame = frame; this.pending = 0; this.shown = 0; this.cam.copy(relCam).applyQuaternion(this.qi); const r = this.cam.length(); (this.cd ||= v3()).copy(this.cam).multiplyScalar(1 / r);
   const lo = this.R * .997; this.hor = Math.acos(Math.min(1, lo / Math.max(r, lo + 2))) + Math.acos(this.R / (this.R + this.hMax));
-  for (const n of this.roots) this.visit(n);
+  this.vis.length = 0; for (const n of this.roots) this.visit(n);
   this.place(relCam);
   }
-  place(relCam) { const q = this.b.q; const go = n => { if (n.mesh && n.mesh.visible) n.mesh.position.copy(n.c).applyQuaternion(q).sub(relCam); if (n.kids) n.kids.forEach(go); }; this.roots.forEach(go); }
+  place(relCam) { for (const n of this.vis) { const w = n.cw, e = n.mesh.matrixWorld.elements; e[12] = w.x - relCam.x; e[13] = w.y - relCam.y; e[14] = w.z - relCam.z; } }
   dispose() { this.dead = true; this.roots.forEach(n => this.free(n)); pool.all({ t: 'drop', id: this.id }); this.mat.dispose(); }
 }
 

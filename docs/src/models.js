@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/utils/BufferGeometryUtils.js';
 import { rng } from './noise.js';
+import { FIN, GLOWS, PAINT0 } from './items.js';
 import { LOGV, LOGF, N3, ADD, PRE, MIX } from './glsl.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
@@ -35,7 +36,8 @@ function panelTex() { // linhas de painel, rebites, desgaste
   const col = canvas(S, S, g => { for (const [x, y, w, h, k] of cells) { const v = 226 + k * 29 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, w, h); } g.strokeStyle = 'rgba(40,42,48,.55)'; g.lineWidth = 2; for (const [x, y, w, h] of cells) g.strokeRect(x, y, w, h); for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(60,55,50,${r() * .08})`; const l = 20 + r() * 130; g.fillRect(r() * S, r() * S, 1 + r() * 3, l); } });
   const bmp = canvas(S, S, g => { g.fillStyle = '#808080'; g.fillRect(0, 0, S, S); for (const [x, y, w, h, k] of cells) { const v = 120 + k * 16 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, w, h); g.fillStyle = '#5a5a5a'; for (let a = 10; a < w - 6; a += 16) { g.fillRect(x + a, y + 6, 2, 2); g.fillRect(x + a, y + h - 8, 2, 2); } } g.strokeStyle = '#000'; g.lineWidth = 3; for (const [x, y, w, h] of cells) g.strokeRect(x, y, w, h); });
   const rou = canvas(S, S, g => { for (const [x, y, w, h, k] of cells) { const v = 130 + k * 90 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, w, h); } });
-  return panels = { map: cTex(col), bumpMap: cTex(bmp, false), roughnessMap: cTex(rou, false) };
+  const nor = canvas(S, S, (g, W) => { const a = bmp.getContext('2d').getImageData(0, 0, S, S).data, o = g.createImageData(S, S), H = (x, y) => a[((y & W - 1) * W + (x & W - 1)) * 4] / 255; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const dx = (H(x - 1, y) - H(x + 1, y)) * 1.6, dy = (H(x, y + 1) - H(x, y - 1)) * 1.6, l = 1 / Math.hypot(dx, dy, 1), i = (y * S + x) * 4; o.data[i] = (dx * l * .5 + .5) * 255; o.data[i + 1] = (-dy * l * .5 + .5) * 255; o.data[i + 2] = (l * .5 + .5) * 255; o.data[i + 3] = 255; } g.putImageData(o, 0, 0); });
+  return panels = { map: cTex(col), normalMap: cTex(nor, false), roughnessMap: cTex(rou, false) };
 }
 const mat = (color, rough, metal, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...o });
 
@@ -59,7 +61,7 @@ export class Plume {
 // ─── nave "Andorinha" ────────────────────────────────────────────────  frente = -Z
 export function buildShip(n3) {
   const G = new THREE.Group(), pt = panelTex();
-  const hull = mat('#e9e6df', .55, .25, { ...pt, bumpScale: 1.2 }), dark = mat('#26282d', .5, .6, { ...pt, bumpScale: 1 }), acc = mat('#e2611c', .5, .2, { ...pt }), metal = mat('#8d9096', .32, .95), glass = new THREE.MeshPhysicalMaterial({ color: '#0a1016', roughness: .06, metalness: .3, clearcoat: 1, clearcoatRoughness: .03 });
+  const phy = (c, r, m) => new THREE.MeshPhysicalMaterial({ color: c, roughness: r, metalness: m, clearcoat: .35, clearcoatRoughness: .25, ...pt }), hull = phy('#e9e6df', .5, .22), dark = mat('#26282d', .5, .6, { ...pt }), acc = phy('#e2611c', .5, .2), metal = mat('#8d9096', .32, .95), glass = new THREE.MeshPhysicalMaterial({ color: '#0a1016', roughness: .06, metalness: .3, clearcoat: 1, clearcoatRoughness: .03 });
   const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(.3, .7, 1) }), nav = c => new THREE.MeshBasicMaterial({ color: new THREE.Color(...c) });
   const body = loft([{ z: -8.6, w: .05, h: .04, y: -.28 }, { z: -8, w: .42, h: .26, y: -.24, n: 2.2 }, { z: -6, w: 1.0, h: .66, y: -.08, n: 2.5 }, { z: -3.4, w: 1.45, h: 1.05, y: .08, n: 2.7 }, { z: 0, w: 1.75, h: 1.25, y: .16, n: 3 }, { z: 3, w: 1.7, h: 1.18, y: .2, n: 3 }, { z: 5.2, w: 1.35, h: .92, y: .24, n: 2.8 }, { z: 6.2, w: 1.05, h: .7, y: .26, n: 2.6 }], { seg: 56, rings: 90 });
   const belly = loft([{ z: -5.2, w: .3, h: .06, y: -.72, n: 3 }, { z: -3, w: 1.25, h: .26, y: -.86, n: 4 }, { z: 2, w: 1.7, h: .32, y: -.92, n: 4 }, { z: 5, w: 1.1, h: .18, y: -.6, n: 3 }], { rings: 40 });
@@ -92,13 +94,17 @@ export function buildShip(n3) {
   // trem de pouso
   G.gear = new THREE.Group(); const gp = []; for (const [x, z] of [[0, -4.6], [2.35, 3], [-2.35, 3]]) gp.push(T(cyl(.09, .09, 1.5, 12), [x, -1.35, z]), T(cyl(.13, .13, .7, 12), [x, -.95, z]), T(cyl(.36, .46, .14, 20), [x, -2.12, z]), T(box(.07, 1.2, .07), [x, -1.2, z + .35], [.5, 0, 0]));
   const ge = new THREE.Mesh(merge(gp), metal); ge.castShadow = true; G.gear.add(ge); G.add(G.gear); G.gearH = 2.19;
+  // pintura: cor, acabamento, padrão e brilho do motor
+  const pu = { uPat: { value: 0 }, uPc: { value: new THREE.Color() }, uPd: { value: new THREE.Color() } }; hull.onBeforeCompile = s => { Object.assign(s.uniforms, pu); s.vertexShader = 'varying vec3 vPp;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPp=position;'); s.fragmentShader = `varying vec3 vPp; uniform float uPat; uniform vec3 uPc,uPd; float hp(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); } float np(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec2 e=vec2(0.,1.); return mix(mix(mix(hp(i),hp(i+e.yxx),f.x),mix(hp(i+e.xyx),hp(i+e.yyx),f.x),f.y),mix(mix(hp(i+e.xxy),hp(i+e.yxy),f.x),mix(hp(i+e.xyy),hp(i+e.yyy),f.x),f.y),f.z); }\n` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    { vec3 p=vPp, tx=diffuseColor.rgb/max(diffuse,vec3(.02)); float a=0.,b=0.; if(uPat>.5&&uPat<1.5){ float x=abs(p.x); a=max(step(abs(x-.62),.13)*step(.2,p.y),max(step(abs(x-2.35),.13)*step(.3,p.y),step(abs(x-3.7),.18))); b=step(abs(x-.9),.05)*step(.2,p.y); } else if(uPat<2.5&&uPat>1.5) a=step(p.z+abs(p.x)*.7,-1.2); else if(uPat>2.5&&uPat<3.5) a=step(.5,fract((p.z+p.x*.9)*.24))*step(.4,p.z); else if(uPat>3.5){ float n=np(p*vec3(1.1,1.1,.8)+3.)*.7+np(p*2.7)*.3; a=step(.56,n); b=step(n,.36); } diffuseColor.rgb=mix(mix(diffuseColor.rgb,uPc*tx,a),uPd*tx,b); }`); };
+  G.gc = [1, 1, 1]; G.setPaint = p => { p = { ...PAINT0, ...p }; const [, r, m, cc] = FIN[p.fin] || FIN.padrao; hull.color.set(p.hull); acc.color.set(p.acc); dark.color.set(p.dark); for (const q of [hull, acc]) { q.roughness = r; q.metalness = m; q.clearcoat = cc; } pu.uPat.value = p.pat; pu.uPc.value.set(p.acc); pu.uPd.value.set(p.dark); const g = GLOWS[p.glow] || GLOWS.azul; G.gc = g; for (const q of G.plumes) { q.u.uC1.value.set(...g); q.u.uC2.value.set(...g.map(v => .45 + v * .55)); } };
   G.eye = V(0, 1.02, -3.81); G.ext = [...G.children]; // a cabine por dentro fica em cockpit.js
   return G;
 }
 
 // ─── foguete ─────────────────────────────────────────────────────────  topo = +Y
 export function buildRocket(n3) {
-  const R = new THREE.Group(), pt = panelTex(), wht = mat('#efede8', .5, .1, { ...pt, bumpScale: .8 }), blk = mat('#1b1c20', .55, .3), eng = mat('#5b5048', .4, .9), org = mat('#b8602c', .85, 0);
+  const R = new THREE.Group(), pt = panelTex(), wht = mat('#efede8', .5, .1, { ...pt }), blk = mat('#1b1c20', .55, .3), eng = mat('#5b5048', .4, .9), org = mat('#b8602c', .85, 0);
   const scaleUV = (g, u, v) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * u, a.getY(i) * v); return g; };
   const decal = (t, r, y, hh, arc, rot) => { const g = new THREE.CylinderGeometry(r, r, hh, 24, 1, true, -arc / 2, arc); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, ...MIX, roughness: .6, polygonOffset: true, polygonOffsetFactor: -2 })); m.position.y = y; m.rotation.y = rot; return m; };
   const nozzle = s => lathe([[.35, 0], [.45, -.3], [.75, -1.1], [1.05, -2.2], [1.12, -2.5], [1.04, -2.5], [.7, -1.1], [.3, -.2]].map(p => [p[0] * s, p[1] * s]), 36);
