@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VAST</title>
+<meta name="description" content="Um jogo de exploração espacial em escala real.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23050608'/><circle cx='19' cy='19' r='22' fill='none' stroke='%23ffb469' stroke-width='1.5'/><circle cx='9' cy='9' r='2' fill='%23fff'/></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/utils/":"./vendor/utils/"}}</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="hud" class="off">
+  <div id="marks"></div>
+  <div id="ret"><i></i><svg id="scan" viewBox="0 0 80 80"><circle cx="40" cy="40" r="34"/><circle id="scanp" cx="40" cy="40" r="34" pathLength="100"/></svg><p id="scant"></p></div>
+  <section id="obj"><h2></h2><p></p></section>
+  <section id="loc"><b></b><span></span></section>
+  <section id="env"></section>
+  <section id="spd"><div id="thr"><i></i></div><div><strong id="sv">0</strong><em id="su">m/s</em><p id="alt"></p></div></section>
+  <section id="tgt"></section>
+  <div id="keys"></div>
+</div>
+<div id="count"></div>
+<div id="prompt"></div>
+<div id="warn"></div>
+<div id="toast"></div>
+<div id="big"><h1></h1><p></p></div>
+<aside id="card"></aside>
+<div id="story"><h2></h2><p></p><small></small><button type="button">Continuar</button></div>
+<div id="cine"><i></i><i></i></div>
+
+<main id="menu" class="off">
+  <h1>VAST</h1>
+  <p class="tag">A galáxia inteira, em escala real. Quase tudo é silêncio.</p>
+  <nav>
+    <button type="button" data-a="cont">Continuar</button>
+    <button type="button" data-a="new">Nova jornada</button>
+    <button type="button" data-a="free">Exploração livre</button>
+    <button type="button" data-a="ctl">Controles</button>
+    <button type="button" data-a="set">Ajustes</button>
+  </nav>
+</main>
+
+<div id="panel" class="off" role="dialog" aria-modal="true"><div class="box"></div></div>
+
+<div id="map" class="off">
+  <header><button type="button" data-t="gal">Galáxia</button><button type="button" data-t="sis">Sistema</button><button type="button" data-t="dia">Diário</button><button type="button" class="x" data-t="x">Fechar <kbd>M</kbd></button></header>
+  <div id="labels"></div>
+  <div id="places"><input id="find" type="search" placeholder="Buscar estrela" aria-label="Buscar estrela" autocomplete="off"><div id="plist"></div></div>
+  <div id="sel"></div>
+  <p id="mhelp">Arraste para girar. Role para aproximar. Clique numa estrela para ver o que há lá.</p>
+  <div id="sys"><canvas id="orb"></canvas><div id="blist"></div></div>
+  <div id="log"></div>
+</div>
+
+<div id="load"><h1>VAST</h1><div class="bar"><i></i></div><p>Iniciando</p></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
