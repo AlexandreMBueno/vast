@@ -12,7 +12,7 @@ const CTL = [['Mouse', 'Aponta a nave (ou o olhar, a pé)'], ['Segurar o clique'
 export class UI {
   constructor(g) {
     this.g = g; this.mk = new Map(); this.map = new GMap(g, this); this.bag = new BagUI(g, this); const h = g.hooks; this.hideHud = false;
-    h.toast = (a, b = '') => { const e = $('#toast'); e.innerHTML = `<b>${esc(a)}</b><span>${esc(b)}</span>`; e.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => e.classList.remove('on'), 3600); };
+    h.toast = (a, b = '') => { const e = $('#toast'); e.innerHTML = `<b>${esc(a)}</b><span>${esc(b)}</span>`; e.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => e.classList.remove('on'), Math.max(3600, 1500 + (a.length + b.length) * 60)); };
     h.count = v => { const e = $('#count'); e.textContent = v ?? ''; e.classList.toggle('w', typeof v === 'string'); }; h.prompt = v => { $('#prompt').textContent = v ?? ''; }; h.warn = v => { $('#warn').textContent = v; clearTimeout(this.wt); this.wt = setTimeout(() => $('#warn').textContent = '', 500); };
     h.big = (a, b) => { const e = $('#big'); e.querySelector('h1').textContent = a; e.querySelector('p').textContent = b; e.classList.add('on'); clearTimeout(this.bt); this.bt = setTimeout(() => e.classList.remove('on'), 7500); };
     h.card = (t, d, k, dl = '') => { const e = $('#card'); e.innerHTML = `<small>${esc(k)}</small><h3>${esc(t)}</h3><p>${esc(d)}</p>${dl}`; e.classList.add('on'); clearTimeout(this.ct); this.ct = setTimeout(() => e.classList.remove('on'), 9000); };

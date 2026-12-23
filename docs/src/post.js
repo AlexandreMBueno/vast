@@ -43,19 +43,29 @@ const CAMU = 'uniform highp sampler2D uDep; uniform float uTanF,uAsp; varying ve
 // ─── oclusão ambiente por horizonte + sombra de contato rumo ao sol (meia resolução) ─
 const AOF = /* glsl */`
 precision highp float; ${CAMU}${VZ} uniform float uFr; uniform vec4 uSunV; uniform vec2 uPx;
-vec3 P(vec2 uv){ float z=min(vz(textureLod(uDep,uv,0.).r),1e7); return vec3((uv*2.-1.)*vec2(uTanF*uAsp,uTanF)*z,-z); }
+vec3 P(vec2 uv){ uv=(clamp(floor(uv/uPx),vec2(0.),1./uPx-1.)+.5)*uPx; float z=min(vz(textureLod(uDep,uv,0.).r),1e7); return vec3((uv*2.-1.)*vec2(uTanF*uAsp,uTanF)*z,-z); }
 void main(){
-  float z=vz(textureLod(uDep,vUv,0.).r); if(z>3e4){ gl_FragColor=vec4(1.); return; }
-  vec3 p=P(vUv),l=P(vUv-vec2(uPx.x,0.)),r=P(vUv+vec2(uPx.x,0.)),b=P(vUv-vec2(0.,uPx.y)),t=P(vUv+vec2(0.,uPx.y));
+  vec2 u0=(floor(gl_FragCoord.xy)*2.+.5)*uPx; vec3 p=P(u0); float z=-p.z; if(z>3e4){ gl_FragColor=vec4(1.); return; }
+  vec3 l=P(u0-vec2(uPx.x,0.)),r=P(u0+vec2(uPx.x,0.)),b=P(u0-vec2(0.,uPx.y)),t=P(u0+vec2(0.,uPx.y));
   vec3 dx=abs(l.z-p.z)<abs(r.z-p.z)?p-l:r-p, dy=abs(b.z-p.z)<abs(t.z-p.z)?p-b:t-p; vec3 N=normalize(cross(dx,dy));
-  float n1=fract(52.9829189*fract(dot(gl_FragCoord.xy+uFr*5.588238,vec2(.06711056,.00583715)))), n2=fract(n1*7.31+uFr*.618034);
+  ivec2 c4=ivec2(gl_FragCoord.xy)&3; int bi=(c4.x^c4.y)&1, bj=((c4.x^c4.y)>>1)&1, by=(bi<<3)|((c4.y&1)<<2)|(bj<<1)|((c4.y>>1)&1); float n1=fract((float(by)+.5)/16.+uFr*.618034), n2=fract(float((by*7+3)&15)/16.+uFr*.754878);
   float R=clamp(z*.075,.12,70.), sr=min(R/(z*uTanF*2.),.22), occ=0.;
   for(int i=0;i<3;i++){ float a=(float(i)+n1)*1.0471976; vec2 d=vec2(cos(a)/uAsp,sin(a))*sr;
-    for(int s=0;s<2;s++){ float h=0.; for(int k=0;k<4;k++){ float q=(float(k)+.15+.85*n2)*.25; vec3 v=P(vUv+d*q*q)-p; float L=length(v); h=max(h,(dot(N,v)/max(L,1e-5)-.12)*clamp(1.25-L*L/(R*R),0.,1.)); } occ+=h; d=-d; } }
+    for(int s=0;s<2;s++){ float h=0.; for(int k=0;k<4;k++){ float q=(float(k)+.15+.85*n2)*.25; vec3 v=P(u0+d*q*q)-p; float L=length(v); h=max(h,(dot(N,v)/max(L,1e-5)-.12)*clamp(1.25-L*L/(R*R),0.,1.)); } occ+=h; d=-d; } }
   float ao=clamp(1.-occ/6.*1.5,0.,1.), cs=1.;
-  if(uSunV.w>.5){ float nl=dot(N,uSunV.xyz), L=clamp(z*.07,.12,30.), hit=0.; if(nl>.01){ vec3 q=p+N*z*.0022; for(int i=1;i<=12;i++){ float f=(float(i)-n1*.9)/12.; vec3 w=q+uSunV.xyz*L*f*f; if(w.z>-.05) break; vec2 uv=w.xy/(-w.z*vec2(uTanF*uAsp,uTanF))*.5+.5; if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.) break; float g=-w.z-vz(textureLod(uDep,uv,0.).r); if(g>z*.0012&&g<L*.4){ hit=1.-f*f; break; } }
+  if(uSunV.w>.5){ float nl=dot(N,uSunV.xyz), L=clamp(z*.07,.12,30.), hit=0.; if(nl>.01){ vec3 q=p+N*z*.0015; for(int i=1;i<=12;i++){ float f=(float(i)-n1*.9)/12.; vec3 w=q+uSunV.xyz*L*f*f; if(w.z>-.05) break; vec2 uv=w.xy/(-w.z*vec2(uTanF*uAsp,uTanF))*.5+.5; if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.) break; vec3 o=P(uv); float g=o.z-w.z, e=dot(N,o-p); if(g>z*.0008&&g<L*.4&&e>z*.0025+length(o-p)*.05){ hit=1.-f*f; break; } }
     cs=1.-min(hit*1.4,1.)*smoothstep(.01,.12,nl); } }
   gl_FragColor=vec4(ao*ao,cs,0.,1.);
+}`;
+// ─── junta as 16 amostras vizinhas que estão no mesmo plano (1/z é linear na tela) ─
+const AOB = /* glsl */`
+precision highp float; ${CAMU}${VZ} uniform sampler2D uAO; uniform vec2 uPx;
+float I(ivec2 c){ ivec2 m=ivec2(1./uPx+.5)-1; return 1./vz(texelFetch(uDep,clamp(c*2,ivec2(0),m),0).r); }
+void main(){
+  ivec2 c=ivec2(gl_FragCoord.xy), m=textureSize(uAO,0)-1; float z=I(c); if(z<3.3e-5){ gl_FragColor=vec4(1.); return; }
+  float l=z-I(c-ivec2(1,0)), r=I(c+ivec2(1,0))-z, b=z-I(c-ivec2(0,1)), t=I(c+ivec2(0,1))-z; vec2 g=vec2(abs(l)<abs(r)?l:r,abs(b)<abs(t)?b:t);
+  vec2 s=vec2(0.); float w=0.; for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){ ivec2 o=ivec2(x,y), q=c+o; if(any(lessThan(q,ivec2(0)))||any(greaterThan(q,m))) continue; float k=(abs(x)==2?.5:1.)*(abs(y)==2?.5:1.); k*=exp(-abs(I(q)-z-dot(g,vec2(o)))/z*90.)+1e-5; s+=texelFetch(uAO,q,0).rg*k; w+=k; }
+  gl_FragColor=vec4(s/w,0.,1.);
 }`;
 // ─── ar, nuvens, água ────────────────────────────────────────────────
 const ATM = /* glsl */`${AIR}${CAMU}${VZ}
@@ -176,7 +186,7 @@ export class Post {
     this.ul = { t: w(null), uPrev: w(null), uK: w(1), uDay: w(0) };
     this.uf = { ...C, uN3: w(n3), t: w(null), bl: w(null), uScn: w(null), uLum: w(null), uMB: w(0), uTime: w(0), uExp: w(1), uWarp: w(0), uSpeed: w(0), uFade: w(1), uFadeC: w(V()), uFlash: w(0), uHeat: w(0), uShake: w(0), uVis: w(0), uDmg: w(0), uCab: w(0), uSunS: w(V()), uSunCol: w(new THREE.Vector3(1, 1, 1)), uPx: w(V2()) };
     this.ud = { t: w(null), px: w(V2()), uFirst: w(0) }; this.uu = { t: w(null), b: w(null), px: w(V2()), k: w(1) }; this.uy = { t: w(null) };
-    this.mA = fsMat(ATM, this.ua); this.mO = fsMat(AOF, this.uo); this.mT = fsMat(TAA, this.ut); this.mL = fsMat(LUM, this.ul); this.mF = fsMat(FINAL, this.uf); this.mD = fsMat(DOWN, this.ud); this.mU = fsMat(UP, this.uu); this.mC = fsMat(COPY, this.uy); this.bloomOn = true;
+    this.mA = fsMat(ATM, this.ua); this.mO = fsMat(AOF, this.uo); this.uob = { ...C, uPx: this.uo.uPx, uAO: w(null) }; this.mB = fsMat(AOB, this.uob); this.mT = fsMat(TAA, this.ut); this.mL = fsMat(LUM, this.ul); this.mF = fsMat(FINAL, this.uf); this.mD = fsMat(DOWN, this.ud); this.mU = fsMat(UP, this.uu); this.mC = fsMat(COPY, this.uy); this.bloomOn = true;
     const o1 = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }; this.lum = [new THREE.WebGLRenderTarget(1, 1, o1), new THREE.WebGLRenderTarget(1, 1, o1)];
     this.pv = M(); this.pp = V(); this.po = { p: V(), q: new THREE.Quaternion(), on: false }; this.t1 = M(); this.t2 = M();
   }
@@ -185,9 +195,9 @@ export class Post {
     const w = Math.max(160, Math.round(W * k)), h = Math.max(90, Math.round(H * k)), o = { type: THREE.HalfFloatType, depthBuffer: false };
     if (W !== this.W || H !== this.H) { this.W = W; this.H = H; [...(this.his || []), this.cmp, ...(this.d || []), ...(this.up || [])].forEach(t => t?.dispose()); this.cmp = null; this.his = [0, 1].map(() => new THREE.WebGLRenderTarget(W, H, o)); this.d = []; this.up = []; this.reset = true;
       for (let i = 1; i <= 7; i++) { const a = Math.max(2, W >> i), b = Math.max(2, H >> i); this.d.push(new THREE.WebGLRenderTarget(a, b, o)); if (i < 7) this.up.push(new THREE.WebGLRenderTarget(a, b, o)); } }
-    if (w !== this.w || h !== this.h) { this.w = w; this.h = h; [this.scene, this.at, this.ao].forEach(t => t?.dispose());
+    if (w !== this.w || h !== this.h) { this.w = w; this.h = h; [this.scene, this.at, this.ao, this.ao2].forEach(t => t?.dispose());
       this.scene = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.LinearFilter }); const d = this.scene.depthTexture = new THREE.DepthTexture(w, h, THREE.FloatType); d.minFilter = d.magFilter = THREE.NearestFilter;
-      this.at = new THREE.WebGLRenderTarget(w, h, o); this.ao = new THREE.WebGLRenderTarget(w + 1 >> 1, h + 1 >> 1, { depthBuffer: false }); }
+      this.at = new THREE.WebGLRenderTarget(w, h, o); this.ao = new THREE.WebGLRenderTarget(w + 1 >> 1, h + 1 >> 1, { depthBuffer: false }); this.ao2 = this.ao.clone(); }
   }
   // cp: câmera no referencial do corpo atual; obj: {p, q} da nave relativa à câmera
   render(scene, cam, { cp, obj, sun, dt = 1 / 60 } = {}) {
@@ -200,8 +210,8 @@ export class Post {
     P[8] -= 2 * j[0] / w; P[9] -= 2 * j[1] / h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     R.setRenderTarget(this.scene); R.clear(); R.render(scene, cam); cam.projectionMatrix.copy(clean); cam.projectionMatrixInverse.copy(clean).invert();
     C.uDep.value = this.scene.depthTexture; C.uFC.value = 2 / Math.log2(cam.far + 1); C.uNear.value = cam.near; C.uTanF.value = Math.tan(cam.fov * Math.PI / 360); C.uAsp.value = cam.aspect; C.uCam.value.setFromMatrix4(cam.matrixWorld);
-    if (a.uAOk.value > 0) { const o = this.uo; o.uFr.value = this.taa ? this.fr % 16 : 0; o.uPx.value.set(1 / w, 1 / h); const s = sun ? V3.copy(sun).applyQuaternion(Q1.copy(cam.quaternion).invert()) : V3.set(0, 1, 0); o.uSunV.value.set(s.x, s.y, s.z, sun ? 1 : 0); fsPass(R, this.mO, this.ao); }
-    a.uCol.value = this.scene.texture; a.uAO.value = this.ao.texture; a.uAPx.value.set(1 / this.ao.width, 1 / this.ao.height); a.uJ.value.set(j[0] / w, j[1] / h); fsPass(R, this.mA, this.at);
+    if (a.uAOk.value > 0) { const o = this.uo; o.uFr.value = this.taa ? this.fr % 16 : 0; o.uPx.value.set(1 / w, 1 / h); const s = sun ? V3.copy(sun).applyQuaternion(Q1.copy(cam.quaternion).invert()) : V3.set(0, 1, 0); o.uSunV.value.set(s.x, s.y, s.z, sun ? 1 : 0); fsPass(R, this.mO, this.ao); this.uob.uAO.value = this.ao.texture; fsPass(R, this.mB, this.ao2); }
+    a.uCol.value = this.scene.texture; a.uAO.value = this.ao2.texture; a.uAPx.value.set(1 / this.ao.width, 1 / this.ao.height); a.uJ.value.set(j[0] / w, j[1] / h); fsPass(R, this.mA, this.at);
     // resolução temporal
     const t = this.ut, src0 = this.his[0], dst = this.his[1]; t.uCur.value = this.at.texture; t.uHis.value = src0.texture; t.uIn.value.set(w, h); t.uOut.value.set(W, H); t.uJit.value.set(...j); t.uReset.value = this.reset || !this.taa ? 1 : 0; fsPass(R, this.mT, dst); this.his = [dst, src0]; let img = dst;
     if (this.over) { this.cmp ||= new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: false }); this.uy.t.value = dst.texture; fsPass(R, this.mC, this.cmp); const m = cam.layers.mask, ac = R.autoClear; R.autoClear = false; cam.layers.set(1); R.setRenderTarget(this.cmp); R.render(this.over, cam); cam.layers.mask = m; R.autoClear = ac; img = this.cmp; }
