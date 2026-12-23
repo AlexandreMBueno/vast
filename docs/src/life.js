@@ -1,7 +1,8 @@
 // Flora, fauna e rochas: espécies procedurais por planeta, espalhadas em volta do jogador.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/utils/BufferGeometryUtils.js';
 import { rng, hash, noise, clamp, lerp } from './noise.js';
+import { LAY } from './glsl.js';
 import { faceDir, FACES } from './terrain-gen.js';
 import { makeName } from './galaxy.js';
 
@@ -22,7 +23,8 @@ export function tube(pts, rad, seg = 8, sub = 4) { // tubo suave com raio variá
   for (const e of [0, n]) { const q = P.length / 3, p = c.getPoint(e / n); P.push(p.x, p.y, p.z); for (let j = 0; j < seg; j++) { const a = e * seg + j, b = e * seg + (j + 1) % seg; e ? I.push(a, b, q) : I.push(b, a, q); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
 }
-function blob(r, amp, seed, det = 2, sq = 1, f = 1.4) { if (LO) det = Math.max(0, det - 1); const g = new THREE.IcosahedronGeometry(1, det), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = V(p.getX(i), p.getY(i), p.getZ(i)), k = 1 + amp * noise(v.x * f + seed, v.y * f, v.z * f - seed); p.setXYZ(i, v.x * k * r, v.y * k * r * sq, v.z * k * r); } g.computeVertexNormals(); return g; }
+const ICO = {}, ico = d => (ICO[d] ||= (() => { const g = new THREE.IcosahedronGeometry(1, d); g.deleteAttribute('uv'); g.deleteAttribute('normal'); return mergeVertices(g, 1e-4); })()).clone(); // esfera soldada: normais suaves
+function blob(r, amp, seed, det = 2, sq = 1, f = 1.4) { det = LO ? Math.max(1, det - 1) : det + 2; const g = ico(det), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = V(p.getX(i), p.getY(i), p.getZ(i)), k = 1 + amp * noise(v.x * f + seed, v.y * f, v.z * f - seed); p.setXYZ(i, v.x * k * r, v.y * k * r * sq, v.z * k * r); } g.computeVertexNormals(); return g; }
 const at = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { g.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(1, 1, 1))); return g; };
 const mul = (c, k) => c.map(v => v * k), mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const hsl = (h, s, l) => { const c = new THREE.Color().setHSL(((h % 1) + 1) % 1, s, l); return [c.r, c.g, c.b]; };
@@ -39,7 +41,10 @@ const PLANTS = {
   crystal(r, K) { const b = [], n = 4 + (r() * 5 | 0), s = .6 + r() * 2.4; for (let i = 0; i < n; i++) { const h = s * (.6 + r() * 1.6), g = new THREE.CylinderGeometry(s * .1, s * .2, h, 6, 1), t = new THREE.ConeGeometry(s * .1, s * .25, 6); t.translate(0, h / 2 + s * .125, 0); const q = M([g.toNonIndexed(), t.toNonIndexed()]); q.translate(0, h / 2, 0); at(q, (r() - .5) * s * .6, -.15, (r() - .5) * s * .6, (r() - .5) * 1.3, r() * 6, (r() - .5) * 1.3); q.computeVertexNormals(); b.push(attr(q, mixc(K.a, K.glow, r() * .5), K.lum * .13)); } return M(b); },
   grass(r, K) { const b = []; for (let i = 0; i < 7; i++) { const a = r() * 6.28, d = r() * .32, h = .22 + r() * .38, x = Math.cos(a) * d, z = Math.sin(a) * d, w = .018 + r() * .014, bx = (r() - .5) * .3, bz = (r() - .5) * .3, c = Math.cos(a + 1), s = Math.sin(a + 1); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([x - w * c, -.05, z - w * s, x + w * c, -.05, z + w * s, x + bx * .4 + w * .7 * c, h * .6, z + bz * .4 + w * .7 * s, x - w * c, -.05, z - w * s, x + bx * .4 + w * .7 * c, h * .6, z + bz * .4 + w * .7 * s, x + bx * .4 - w * .7 * c, h * .6, z + bz * .4 - w * .7 * s, x + bx * .4 - w * .7 * c, h * .6, z + bz * .4 - w * .7 * s, x + bx * .4 + w * .7 * c, h * .6, z + bz * .4 + w * .7 * s, x + bx, h, z + bz], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(9).fill([.1, .98, .1]).flat(), 3)); b.push(attr(g, mixc(K.a, K.b, r()), 0, [0, 0, 0], (X, Y, Z, q) => mul(q, .55 + 1.1 * clamp(Y / .5, 0, 1)))); } return M(b); },
 };
-function rock(r, col) { const s = r() * 50, g = blob(1, .7, s, LO ? 2 : 3, .7, 1.1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + noise(x * 4 + s, y * 4, z * 4) * .16; p.setXYZ(i, x * k, Math.max(y * k, -.45), z * k); } g.computeVertexNormals(); return attr(g, col, 0, [0, 0, 0], (x, y, z, c) => mul(c, .8 + .45 * noise(x * 3 + s, y * 3, z * 3) + .15 * y)); }
+function rock(r, col) { // pedra lascada: planos de corte + ruído, com normal suave; o detalhe miúdo vem do material de rocha
+  const sd = r() * 50, g = ico(LO ? 3 : 9), p = g.attributes.position, cut = []; for (let i = 0; i < 9; i++) { const n = V(r() - .5, (r() - .5) * .9, r() - .5).normalize(); cut.push([n, .62 + r() * .3]); }
+  for (let i = 0; i < p.count; i++) { const v = V(p.getX(i), p.getY(i), p.getZ(i)); let k = 1 + noise(v.x * 1.1 + sd, v.y * 1.1, v.z * 1.1) * .55; for (const [n, d] of cut) { const q = v.dot(n) * k; if (q > d) k *= lerp(1, d / q, .88); } v.multiplyScalar(k * (1 + noise(v.x * 3.5 + sd, v.y * 3.5, v.z * 3.5) * .09 + noise(v.x * 9, v.y * 9 + sd, v.z * 9) * .03)); p.setXYZ(i, v.x, Math.max(v.y * .72, -.45), v.z); }
+  g.computeVertexNormals(); return attr(g, col, 0, [9, 0, 0], (x, y, z, c) => mul(c, .82 + .4 * noise(x * 3 + sd, y * 3, z * 3) + .15 * y)); }
 
 // ─── criaturas ───────────────────────────────────────────────────────
 function walker(r, K) {
@@ -68,15 +73,15 @@ function flyer(r, K) {
 const pick = (r, a) => a[(r() * a.length) | 0];
 const DIET = ['pasta o dia inteiro', 'filtra esporos do ar', 'lambe minerais das rochas', 'come só o que brilha', 'digere luz pela pele', 'cava atrás de raízes'], HAB = ['anda em pequenos bandos', 'é solitária e curiosa', 'nunca dorme', 'canta em frequências que você sente no peito', 'segue a linha do amanhecer', 'parece reconhecer o som do seu traje'], PHAB = ['Vira-se devagar para a estrela.', 'Só cresce sobre rocha antiga.', 'Libera esporos quando venta.', 'As raízes trocam sinais elétricos com as vizinhas.', 'Leva séculos para atingir esse tamanho.', 'Fecha-se inteira ao anoitecer.'];
 
-let sharedMat;
-function material(env) {
-  if (sharedMat) return sharedMat; const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, metalness: 0, side: THREE.DoubleSide }); m.envMapIntensity = .25;
-  m.onBeforeCompile = s => { s.uniforms.uTime = env.time; s.uniforms.uFar = env.far; s.uniforms.uDay = env.day;
-    s.vertexShader = 'attribute vec4 aX; attribute vec2 aPh; uniform float uTime,uFar; varying float vGl; varying vec4 vLp;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vGl=aX.x; float k0=aX.y; vLp=vec4(position,aPh.y<0.?1.:0.);
+const mats = {};
+function material(env, id = 1) {
+  if (mats[id]) return mats[id]; const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, metalness: 0, side: THREE.DoubleSide }); 
+  m.onBeforeCompile = s => { s.uniforms.uTime = env.time; s.uniforms.uFar = env.far; s.uniforms.uDay = env.day; s.uniforms.uGnd = env.gnd;
+    s.vertexShader = 'attribute vec4 aX; attribute vec2 aPh; uniform float uTime,uFar; varying float vGl; varying vec4 vLp; varying vec3 vOn,vTx,vTz; varying vec2 vKs;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vGl=aX.x; float k0=aX.y; vOn=normal; vKs=vec2(aX.y,1.); vLp=vec4(position,aPh.y<0.?1.:0.);
       #ifdef USE_INSTANCING
-      vec3 iw=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz; float fd=length(iw); float seed=dot(instanceMatrix[0].xyz,vec3(3.1,7.7,1.3));
-      if(aPh.y<0.){ float lim=-aPh.y; transformed*=smoothstep(lim,lim*.82,fd); float sw=max(position.y,0.); transformed.xz+=vec2(sin(uTime*1.3+seed*9.+sw*.3),cos(uTime*1.1+seed*7.))*sw*.018*uFar; }
+      vKs.y=length(instanceMatrix[0].xyz); vTx=normalMatrix*(instanceMatrix[0].xyz/max(vKs.y,1e-6)); vTz=normalMatrix*(instanceMatrix[2].xyz/max(vKs.y,1e-6)); vec3 iw=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz; float fd=length(iw); float seed=dot(instanceMatrix[0].xyz,vec3(3.1,7.7,1.3));
+      if(aPh.y<0.){ float lim=-aPh.y; transformed*=smoothstep(lim,lim*.82,fd); float sw=max(position.y,0.); transformed.xz+=vec2(sin(uTime*1.3+seed*9.+sw*.3),cos(uTime*1.1+seed*7.))*sw*.018*uFar*step(k0,8.); }
       else { float ph=aPh.x,am=aPh.y;
         if(k0==1.){ float t=clamp(1.-position.y/aX.w,0.,1.2); float s1=sin(ph+aX.z); transformed.z+=s1*t*am*aX.w*.42; transformed.y+=max(0.,cos(ph+aX.z))*t*am*aX.w*.2; }
         else if(k0==0.){ transformed.y+=sin(ph*2.)*.03*am; transformed.x+=sin(ph+position.z*1.4)*.05*am*smoothstep(0.,-2.,position.z); transformed.y+=sin(uTime*.7+seed*8.)*.03*max(position.z,0.); }
@@ -84,11 +89,14 @@ function material(env) {
         else if(k0==3.){ float p=sin(ph)*.5+.5; transformed.xz*=1.-.16*p*smoothstep(.4,-.3,position.y); transformed.y*=1.+.12*p; }
         else if(k0==4.){ float l=-position.y; transformed.xz+=vec2(sin(ph*.7+l*1.4+aX.z),cos(ph*.6+l*1.2+aX.z*2.))*l*.13; } }
       #endif`);
-    s.fragmentShader = `uniform float uDay; varying float vGl; varying vec4 vLp; float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+    s.fragmentShader = `precision highp sampler2DArray; uniform sampler2DArray uGnd; uniform float uDay; varying float vGl; varying vec4 vLp; varying vec3 vOn,vTx,vTz; varying vec2 vKs; vec3 gDn; float gCav;
+// detalhe PBR projetado por três lados: rocha nas pedras, fibra nas plantas, escamas nos bichos
+vec4 tri(float l, float sc){ vec3 q=vLp.xyz*vKs.y*sc, w=pow(abs(vOn)+1e-3,vec3(4.)); w/=w.x+w.y+w.z; vec4 a=texture(uGnd,vec3(q.zy,l)),b=texture(uGnd,vec3(q.xz,l)),c=texture(uGnd,vec3(q.xy,l)); vec3 n=vec3(0.,a.y-.5,a.x-.5)*w.x+vec3(b.x-.5,0.,b.y-.5)*w.y+vec3(c.x-.5,c.y-.5,0.)*w.z; return vec4(n,a.w*w.x+b.w*w.y+c.w*w.z); } float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 float vn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }
 ` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
- { vec3 lp=vLp.xyz; float a=vn(lp*vec3(9.,2.6,9.)),b=vn(lp*vec3(31.,14.,31.)),c=vn(lp*1.3+7.); float q=(.5+.5*a)*(.74+.52*b)*(.72+.56*c); diffuseColor.rgb*=mix(1.2*q,1.,clamp(vGl,0.,1.)); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.25,.95,.7),c*.5*vLp.w); diffuseColor.rgb*=mix(1.,.45+.55*smoothstep(-.2,1.3,lp.y),vLp.w); }`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if(vGl<-.5) normal=normalize(vNormal);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n float fr=1.-abs(dot(normalize(vNormal),normalize(vViewPosition))); totalEmissiveRadiance+=pow(max(vColor.rgb,vec3(0.)),vec3(1.7))*max(vGl,0.)*(.35+1.2*fr*fr+.35*vn(vLp.xyz*14.))*mix(1.5,.2,uDay);'); };
-  return sharedMat = m;
+ gDn=vec3(0.); gCav=.5; if(vGl>-.5&&vGl<.5){ bool rk=vKs.x>8.5; vec4 d=rk?tri(${LAY.rocha}.,.3):vLp.w>.5?tri(${LAY.solo}.,.35):tri(${LAY.placas}.,1.1); if(rk){ vec4 e=tri(${LAY.po}.,1.7); d.xyz=d.xyz*1.5+e.xyz*.7; d.w=mix(d.w,e.w,.4); } gDn=d.xyz*(rk?1.5:.9); gCav=d.w; diffuseColor.rgb*=mix(1.,.4+1.2*gCav,rk?.9:.6); }
+ { vec3 lp=vLp.xyz; float a=vn(lp*vec3(9.,2.6,9.)),b=vn(lp*vec3(31.,14.,31.)),c=vn(lp*1.3+7.); float q=(.5+.5*a)*(.74+.52*b)*(.72+.56*c); diffuseColor.rgb*=mix(1.2*q,1.,clamp(vGl,0.,1.)); if(vKs.x>8.5) q=.72+.56*c; else diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.25,.95,.7),c*.5*vLp.w); diffuseColor.rgb*=mix(1.,.45+.55*smoothstep(-.2,1.3,lp.y),vLp.w); }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=clamp(roughnessFactor+(.5-gCav)*.5,.25,1.);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if(vGl<-.5) normal=normalize(vNormal); else normal=normalize(normal-(vTx*gDn.x+cross(vTz,vTx)*gDn.y+vTz*gDn.z)*faceDirection);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n float fr=1.-abs(dot(normalize(vNormal),normalize(vViewPosition))); totalEmissiveRadiance+=pow(max(vColor.rgb,vec3(0.)),vec3(1.7))*max(vGl,0.)*(.35+1.2*fr*fr+.35*vn(vLp.xyz*14.))*mix(1.5,.2,uDay);'); };
+  m.defines.OBJ_ID = id.toFixed(1); return mats[id] = m;
 }
 
 const LAYERS = [
@@ -121,7 +129,7 @@ export class Life {
   two(r, f) { const s = r() * 4e9; LO = false; const a = f(rng(s)); LO = true; const b = f(rng(s)); LO = false; return [a, b]; }
   lore(r, type, b) { const n = { tree: 'Árvore', palm: 'Palma', mush: 'Fungo gigante', coral: 'Coral terrestre', spire: 'Agulha viva', fern: 'Samambaia', bulb: 'Lanterna', crystal: 'Cristal', grass: 'Relva' }[type]; return { name: `${n} ${b.surf.map === 'earth' ? '' : makeName(r)}`.trim(), desc: type === 'crystal' ? 'Formação mineral que cresce alguns milímetros por século.' : pick(r, PHAB), sci: true }; }
   addFauna(o, n, kind, size, r, lore) {
-    const g = o.g; g.setAttribute('aPh', new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2)); const m = new THREE.InstancedMesh(g, material(this.env), n); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.count = 0; this.group.add(m);
+    const g = o.g; g.setAttribute('aPh', new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2)); const m = new THREE.InstancedMesh(g, material(this.env, 4), n); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.count = 0; this.group.add(m);
     const hm = o.h * size, kg = Math.max(.1, 38 * Math.pow(hm, 2.6)), nm = lore?.name || makeName(r);
     const desc = lore?.desc || (kind === 'walk' ? `${o.legs} patas, ${hm.toFixed(1).replace('.', ',')} m de altura, cerca de ${kg > 1000 ? (kg / 1000).toFixed(1).replace('.', ',') + ' t' : Math.round(kg) + ' kg'}. ${cap(pick(r, DIET))} e ${pick(r, HAB)}.` : kind === 'float' ? `Medusa aérea cheia de gás leve, ${hm.toFixed(1).replace('.', ',')} m. ${cap(pick(r, DIET))}. ${cap(pick(r, HAB))}.` : `Voa em bando, ${(size * 2).toFixed(1).replace('.', ',')} m de envergadura. ${cap(pick(r, HAB))}.`);
     this.fauna.push({ mesh: m, n, kind, size, h: hm, name: nm, desc, A: [], sci: true, animal: true });

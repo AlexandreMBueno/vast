@@ -171,7 +171,7 @@ function atmo(rgb, dens, H, mie = [1, 1, 1], md = .12) { // dens 1 ≈ Terra
 }
 export const ATM = {
   earth: atmo([.175, .41, 1], 1, 8000),
-  mars: atmo([.35, .22, .16], .16, 11000, [1, .62, .36], 2.2),
+  mars: atmo([.35, .22, .16], .16, 11000, [1, .68, .45], 1.25),
 };
 
 export function makeSurface(r, kind, R, T, o = {}) {

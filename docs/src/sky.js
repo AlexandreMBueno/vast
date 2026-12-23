@@ -1,6 +1,6 @@
 // Céu: Via Láctea integrada a partir da sua posição real na galáxia + estrelas visíveis daqui.
 import * as THREE from 'three';
-import { N3, fsMat, fsPass, CUBEDIR } from './glsl.js';
+import { N3, FARZ, ADD, fsMat, fsPass, CUBEDIR } from './glsl.js';
 import { skyStars, nebulaeNear, tempColor, radec } from './galaxy.js';
 import { rng } from './noise.js';
 
@@ -65,13 +65,13 @@ export class Sky {
     this.uS = { uSky: { value: this.rt.texture }, uDim: { value: 1 }, uPx: { value: 1 }, uTime: { value: 0 }, uTw: { value: 0 } };
     const dome = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({
       uniforms: this.uS, side: THREE.BackSide, depthTest: false, depthWrite: false,
-      vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }',
-      fragmentShader: 'uniform samplerCube uSky; uniform float uDim; varying vec3 d; void main(){ gl_FragColor=vec4(texture(uSky,d).rgb*uDim,1.); }' }));
+      vertexShader: `varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww;${FARZ} }`,
+      fragmentShader: 'uniform samplerCube uSky; uniform float uDim; varying vec3 d; void main(){ gl_FragColor=vec4(texture(uSky,d).rgb*uDim,0.); }' }));
     dome.frustumCulled = false; dome.renderOrder = -100; this.group.add(dome); this.dome = dome;
     this.pmat = new THREE.ShaderMaterial({
-      uniforms: this.uS, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+      uniforms: this.uS, ...ADD, depthWrite: false,
       vertexShader: `attribute vec4 aC; uniform float uPx,uDim,uTime,uTw; varying vec3 c; varying float s;
-        void main(){ vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; float I=aC.w;
+        void main(){ vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww;${FARZ} float I=aC.w;
           float tw=1.+uTw*.45*sin(uTime*(5.+fract(I*91.)*7.)+position.x*900.);
           s=clamp(1.2+pow(I,.36)*1.3,1.4,6.)*uPx; gl_PointSize=s+1.; float k=min(I*2.4,9.)*tw; c=aC.rgb*k*uDim; }`,
       fragmentShader: 'varying vec3 c; varying float s; void main(){ float r=length(gl_PointCoord-.5)*(s+1.)/(s*.5); float a=exp(-r*r*2.6); gl_FragColor=vec4(c*a,1.); }' });

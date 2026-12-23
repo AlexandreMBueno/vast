@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { T, merge } from './models.js';
 import { mergeGeometries } from 'three/utils/BufferGeometryUtils.js';
-import { N3 } from './glsl.js';
+import { N3, ADD } from './glsl.js';
 import { KIND, AU, C } from './galaxy.js';
 import { clamp, lerp, sstep, rng } from './noise.js';
 import { drawFlight, drawNav, drawShip, drawTarget, drawGlass } from './screens.js';
@@ -191,7 +191,7 @@ export class Cockpit {
     mk('voo', 'L', 0, .015, .44, .285, 720, drawFlight); mk('nav', 'C', 0, .015, .52, .285, 832, drawNav); mk('sis', 'R', 0, .015, .44, .285, 720, drawShip); mk('alvo', 'P', 0, .092, .36, .19, 672, drawTarget); this.add(bez, this.M.blk);
     // visor de vidro: colimado, o horizonte desenhado cai sobre o horizonte real
     // fica na camada 1, pintada depois da atmosfera; senão a névoa o cobre
-    const W = .66, H = .4, Z = -.93, c = canvas(800, 485), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; const m = new THREE.MeshBasicMaterial({ map: t, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), e = new THREE.Mesh(new THREE.PlaneGeometry(W, H), m); e.position.set(0, .085, Z); e.renderOrder = 30; e.userData.ns = 1; e.layers.set(1); const hud = this.hud = new THREE.Group(); this.group.add(hud); hud.add(e); D.vis = { c, x: c.getContext('2d', { willReadFrequently: true }), t, m, e, draw: drawGlass, k: c.height / H * (EZ - Z), y0: c.height / 2 - (EYE - .085) * c.height / H };
+    const W = .66, H = .4, Z = -.93, c = canvas(800, 485), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; const m = new THREE.MeshBasicMaterial({ map: t, ...ADD, depthWrite: false }), e = new THREE.Mesh(new THREE.PlaneGeometry(W, H), m); e.position.set(0, .085, Z); e.renderOrder = 30; e.userData.ns = 1; e.layers.set(1); const hud = this.hud = new THREE.Group(); this.group.add(hud); hud.add(e); D.vis = { c, x: c.getContext('2d', { willReadFrequently: true }), t, m, e, draw: drawGlass, k: c.height / H * (EZ - Z), y0: c.height / 2 - (EYE - .085) * c.height / H };
     this.gls = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ color: '#020504', transparent: true, opacity: .34, depthWrite: false })); this.gls.position.copy(e.position); this.gls.position.z -= .002; this.gls.renderOrder = 29; this.gls.userData.ns = 1;
     const fr = [T(rb(W + .03, .014, .02, .005), [0, .085 - H / 2 - .004, Z]), T(rb(.2, .035, .08, .01), [0, -.128, Z + .005])]; for (const s of [1, -1]) fr.push(T(rb(.0028, H, .006, .001), [s * (W / 2 + .002), .085, Z]), T(rb(.014, .06, .014, .004), [s * .1, -.12, Z])); this.frm = this.add(fr, this.M.blk); this.gls.layers.set(1); this.hud.add(this.gls);
   }

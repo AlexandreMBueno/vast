@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/utils/BufferGeometryUtils.js';
 import { rng } from './noise.js';
-import { LOGV, LOGF, N3 } from './glsl.js';
+import { LOGV, LOGF, N3, ADD, PRE, MIX } from './glsl.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 const M4 = (p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1]) => new THREE.Matrix4().compose(V(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), V(...(Array.isArray(s) ? s : [s, s, s])));
@@ -44,7 +44,7 @@ export class Plume {
   constructor(n3, r, len, { c1 = [1, .55, .2], c2 = [1, .85, .6], pow = 6, dia = 1 } = {}) {
     this.r = r; this.len = len; this.u = { uN3: { value: n3 }, uT: { value: 0 }, uK: { value: 0 }, uVac: { value: 0 }, uC1: { value: V(...c1) }, uC2: { value: V(...c2) }, uPow: { value: pow }, uDia: { value: dia } };
     const g = new THREE.CylinderGeometry(1, 1, 1, 40, 40, true); g.translate(0, -.5, 0);
-    const m = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    const m = new THREE.ShaderMaterial({ uniforms: this.u, ...ADD, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: `uniform float uVac,uK; varying vec3 q; varying vec3 n,v; ${LOGV}
         void main(){ q=position; float a=-position.y; float w=mix(1.-a*.55+sin(a*3.14)*.12, 1.+2.6*pow(a,.7), uVac); vec3 p=position; p.xz*=w; vec4 mv=modelViewMatrix*vec4(p,1.); n=normalize(normalMatrix*normal); v=normalize(-mv.xyz); gl_Position=projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}`,
       fragmentShader: `${LOGF}\n${N3} uniform float uT,uK,uVac,uPow,uDia; uniform vec3 uC1,uC2; varying vec3 q,n,v;
@@ -100,7 +100,7 @@ export function buildShip(n3) {
 export function buildRocket(n3) {
   const R = new THREE.Group(), pt = panelTex(), wht = mat('#efede8', .5, .1, { ...pt, bumpScale: .8 }), blk = mat('#1b1c20', .55, .3), eng = mat('#5b5048', .4, .9), org = mat('#b8602c', .85, 0);
   const scaleUV = (g, u, v) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * u, a.getY(i) * v); return g; };
-  const decal = (t, r, y, hh, arc, rot) => { const g = new THREE.CylinderGeometry(r, r, hh, 24, 1, true, -arc / 2, arc); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: .6, polygonOffset: true, polygonOffsetFactor: -2 })); m.position.y = y; m.rotation.y = rot; return m; };
+  const decal = (t, r, y, hh, arc, rot) => { const g = new THREE.CylinderGeometry(r, r, hh, 24, 1, true, -arc / 2, arc); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, ...MIX, roughness: .6, polygonOffset: true, polygonOffsetFactor: -2 })); m.position.y = y; m.rotation.y = rot; return m; };
   const nozzle = s => lathe([[.35, 0], [.45, -.3], [.75, -1.1], [1.05, -2.2], [1.12, -2.5], [1.04, -2.5], [.7, -1.1], [.3, -.2]].map(p => [p[0] * s, p[1] * s]), 36);
   const mk = (parts, y) => { const g = new THREE.Group(); for (const [ge, m] of parts) { const e = new THREE.Mesh(ge.length ? merge(ge) : ge, m); e.castShadow = e.receiveShadow = true; g.add(e); } g.position.y = y; R.add(g); return g; };
   // estágio 1 (0..46m)
@@ -147,10 +147,10 @@ export function buildPad() {
 export function buildMonolith(n3) {
   const G = new THREE.Group(), u = { uN3: { value: n3 }, uT: { value: 0 }, uK: { value: .35 } }; G.u = u;
   const m = new THREE.Mesh(box(9, 20.25, 2.25), new THREE.MeshPhysicalMaterial({ color: '#030304', roughness: .16, metalness: .4, clearcoat: 1, clearcoatRoughness: .08 })); m.position.y = 9.6; m.castShadow = true; G.add(m);
-  const g = new THREE.Mesh(box(9.03, 20.28, 2.28), new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `varying vec3 q,n; ${LOGV}\nvoid main(){ q=position; n=normal; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);\n#include <logdepthbuf_vertex>\n}`,
+  const g = new THREE.Mesh(box(9.03, 20.28, 2.28), new THREE.ShaderMaterial({ uniforms: u, ...ADD, depthWrite: false, vertexShader: `varying vec3 q,n; ${LOGV}\nvoid main(){ q=position; n=normal; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);\n#include <logdepthbuf_vertex>\n}`,
     fragmentShader: `${LOGF}\n${N3} uniform float uT,uK; varying vec3 q,n; void main(){\n#include <logdepthbuf_fragment>\n if(abs(n.z)<.5) discard; vec2 c=q.xy/.62; vec2 i=floor(c),f=fract(c)-.5; float h=hash13(vec3(i,3.)); float on=step(.62,h)*step(abs(q.x),3.6)*step(abs(q.y),8.8); float r=length(f); float gl=mix(smoothstep(.06,.0,abs(r-.26))+smoothstep(.09,.05,r),max(smoothstep(.05,.0,abs(f.x))*step(abs(f.y),.36),smoothstep(.05,0.,abs(f.y-.2+h*.4))*step(abs(f.x),.3)),step(.8,h)); float w=.5+.5*sin(uT*1.1-i.y*.32+h*6.); float sc=smoothstep(.0,.12,uK-abs(fract(uT*.12)*24.-12.-q.y)*.05);
     gl_FragColor=vec4(vec3(1.,.62,.28)*(gl*on*(w*w*1.6*uK+sc*3.*uK)),1.); }` })); g.position.y = 9.6; G.add(g);
-  const bm = new THREE.Mesh(new THREE.CylinderGeometry(3, 1.2, 2600, 24, 1, true), new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: `varying float h; varying vec3 n,v; ${LOGV}\nvoid main(){ h=uv.y; vec4 mv=modelViewMatrix*vec4(position,1.); n=normalize(normalMatrix*normal); v=normalize(-mv.xyz); gl_Position=projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}`, fragmentShader: `${LOGF}\nvarying float h; varying vec3 n,v; uniform float uK; void main(){\n#include <logdepthbuf_fragment>\n float f=pow(abs(dot(normalize(n),normalize(v))),2.); gl_FragColor=vec4(vec3(1.,.6,.28)*f*pow(1.-h,1.6)*.55*uK,1.); }` })); bm.position.y = 1310; bm.frustumCulled = false; G.beam = bm; G.add(bm);
+  const bm = new THREE.Mesh(new THREE.CylinderGeometry(3, 1.2, 2600, 24, 1, true), new THREE.ShaderMaterial({ uniforms: u, ...ADD, depthWrite: false, side: THREE.DoubleSide, vertexShader: `varying float h; varying vec3 n,v; ${LOGV}\nvoid main(){ h=uv.y; vec4 mv=modelViewMatrix*vec4(position,1.); n=normalize(normalMatrix*normal); v=normalize(-mv.xyz); gl_Position=projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}`, fragmentShader: `${LOGF}\nvarying float h; varying vec3 n,v; uniform float uK; void main(){\n#include <logdepthbuf_fragment>\n float f=pow(abs(dot(normalize(n),normalize(v))),2.); gl_FragColor=vec4(vec3(1.,.6,.28)*f*pow(1.-h,1.6)*.55*uK,1.); }` })); bm.position.y = 1310; bm.frustumCulled = false; G.beam = bm; G.add(bm);
   return G;
 }
 
@@ -175,7 +175,7 @@ export class Particles {
     this.max = max; this.n = 0; this.P = []; const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(2, 2); g.index = q.index; g.attributes.position = q.attributes.position;
     this.a = new Float32Array(max * 4); this.b = new Float32Array(max * 4); this.c = new Float32Array(max * 4); for (const [k, v] of [['iA', this.a], ['iB', this.b], ['iC', this.c]]) { const at = new THREE.InstancedBufferAttribute(v, 4); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, at); }
     this.u = { uN3: { value: n3 }, uSun: { value: V(0, 1, 0) }, uSunC: { value: V(3, 3, 3) }, uAmb: { value: V(.3, .3, .3) }, uUp: { value: V(0, 1, 0) } };
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, ...PRE, depthWrite: false,
       vertexShader: `attribute vec4 iA,iB,iC; varying vec2 q; varying vec4 B,C; varying float D,S; ${LOGV}\nvoid main(){ q=position.xy; S=iA.w; B=iB; C=iC; vec4 mv=viewMatrix*vec4(iA.xyz+modelMatrix[3].xyz,1.); D=-mv.z; float c=cos(iB.x),s=sin(iB.x); mv.xy+=mat2(c,s,-s,c)*position.xy*iA.w; gl_Position=projectionMatrix*mv;\n#include <logdepthbuf_vertex>\n}`,
       fragmentShader: `${LOGF}\n${N3} uniform vec3 uSun,uSunC,uAmb,uUp; varying vec2 q; varying vec4 B,C; varying float D,S; void main(){\n#include <logdepthbuf_fragment>\n float r=length(q); if(r>1.) discard; float n=fbm4(vec3(q*.32,B.x*1.7+B.y*.25)); float a=smoothstep(1.,.2,r+n*.7)*smoothstep(1.,.65,r)*B.z; a*=smoothstep(S*.6+.5,S*2.2+4.,D); if(a<.004) discard; vec3 N=normalize(vec3(q*1.1+n3(vec3(q*.4,B.x)).xy*.8,.75)); vec3 L=(viewMatrix*vec4(uSun,0.)).xyz; float l=max(dot(N,L)*.65+.35,0.); vec3 c=C.rgb*(uSunC*l*.36+uAmb*.8); c+=vec3(1.,.42,.12)*C.a*(.6+n); gl_FragColor=vec4(c*a,a*B.w); }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 15; g.instanceCount = 0;

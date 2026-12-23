@@ -1,5 +1,6 @@
 // Estrelas cadentes: meteoros na atmosfera dos mundos e, no espaço aberto, gelo e cometas de passagem.
 import * as THREE from 'three';
+import { ADD } from './glsl.js';
 import { clamp, sstep } from './noise.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a), N = 14;
 const HUES = [[1, .93, .8], [1, .93, .8], [.55, 1, .72], [.6, .8, 1], [1, .68, .36]]; // ferro, sódio, níquel, magnésio
@@ -11,7 +12,7 @@ export class Meteors {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.aH = at('aH', 3); this.aT = at('aT', 3); this.aC = at('aC', 4); g.instanceCount = 0; this.asp = { value: 1 };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { uAsp: this.asp }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      uniforms: { uAsp: this.asp }, ...ADD, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: `attribute vec3 aH,aT; attribute vec4 aC; uniform float uAsp; varying vec2 q; varying vec3 c;
 #include <common>
 #include <logdepthbuf_pars_vertex>
