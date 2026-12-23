@@ -8,16 +8,6 @@ Um jogo de exploração espacial em escala real, no navegador.
 
 Você decola de Alcântara num foguete, solta a nave Andorinha em órbita e segue um sinal: da Lua a Europa, de Alfa Centauri a TRAPPIST-1, da Nebulosa de Órion ao buraco negro no centro da galáxia. Depois disso, o mapa inteiro é seu.
 
-## Rodar no seu computador
-
-Precisa de [Node.js](https://nodejs.org) 18 ou mais novo e de um navegador com WebGL 2. Não há nada para instalar.
-
-```bash
-npm start
-```
-
-Abra <http://localhost:8000>. Para usar outra porta: `PORT=3000 npm start`.
-
 ## O que é real
 
 - **Tamanhos e distâncias em escala 1:1.** A Lua está a 384 mil km. A luz do Sol leva 8 minutos até a Terra, e o jogo mostra isso.
