@@ -14,6 +14,8 @@ const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (a, b, h, n = 32,
 const lathe = (p, n = 48) => new THREE.LatheGeometry(p.map(q => new THREE.Vector2(...q)), n);
 
 // superfície lofted ao longo de z: seções {z,w,h,y,n,x}; suavizada por Catmull-Rom
+// cúpula da nave; a cabine por dentro (cockpit.js) nasce deste mesmo perfil, por isso as duas têm o mesmo bico
+export const CAN = [{ z: -6.5, w: .18, h: .06, y: .4, n: 2 }, { z: -5.6, w: .7, h: .48, y: .56, n: 2.1 }, { z: -4.8, w: 1.02, h: .84, y: .66, n: 2.2 }, { z: -4, w: 1.14, h: 1.07, y: .76, n: 2.25 }, { z: -3.1, w: 1.12, h: 1.07, y: .8, n: 2.25 }, { z: -2.2, w: .9, h: .8, y: .94, n: 2.2 }, { z: -1.3, w: .48, h: .4, y: 1.2, n: 2.2 }];
 export function loft(sec, { seg = 40, rings = 60, cap = true, scaleUV = .12 } = {}) {
   const P = [], U = [], I = [], cr = (a, b, c, d, t) => b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
   const at = t => { const f = t * (sec.length - 1), i = Math.min(sec.length - 2, Math.floor(f)), k = f - i, g = q => sec[Math.max(0, Math.min(sec.length - 1, q))], o = {}; for (const p of ['z', 'w', 'h', 'y', 'n', 'x']) { const v = q => g(q)[p] ?? (p === 'n' ? 2 : 0); o[p] = cr(v(i - 1), v(i), v(i + 1), v(i + 2), k); } o.w = Math.max(.002, o.w); o.h = Math.max(.002, o.h); return o; };
@@ -65,9 +67,9 @@ export function buildShip(n3) {
   const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(.3, .7, 1) }), nav = c => new THREE.MeshBasicMaterial({ color: new THREE.Color(...c) });
   const body = loft([{ z: -8.6, w: .05, h: .04, y: -.28 }, { z: -8, w: .42, h: .26, y: -.24, n: 2.2 }, { z: -6, w: 1.0, h: .66, y: -.08, n: 2.5 }, { z: -3.4, w: 1.45, h: 1.05, y: .08, n: 2.7 }, { z: 0, w: 1.75, h: 1.25, y: .16, n: 3 }, { z: 3, w: 1.7, h: 1.18, y: .2, n: 3 }, { z: 5.2, w: 1.35, h: .92, y: .24, n: 2.8 }, { z: 6.2, w: 1.05, h: .7, y: .26, n: 2.6 }], { seg: 56, rings: 90 });
   const belly = loft([{ z: -5.2, w: .3, h: .06, y: -.72, n: 3 }, { z: -3, w: 1.25, h: .26, y: -.86, n: 4 }, { z: 2, w: 1.7, h: .32, y: -.92, n: 4 }, { z: 5, w: 1.1, h: .18, y: -.6, n: 3 }], { rings: 40 });
-  const canopy = loft([{ z: -6.2, w: .16, h: .06, y: .42, n: 2 }, { z: -5.3, w: .62, h: .42, y: .56, n: 2.2 }, { z: -4, w: .82, h: .66, y: .78, n: 2.3 }, { z: -2.7, w: .76, h: .6, y: .98, n: 2.3 }, { z: -1.6, w: .4, h: .3, y: 1.16, n: 2.2 }], { rings: 40 });
-  const spine = loft([{ z: -2.6, w: .3, h: .16, y: 1.3 }, { z: -1, w: .62, h: .42, y: 1.32, n: 3 }, { z: 3, w: .55, h: .4, y: 1.3, n: 3 }, { z: 5.8, w: .26, h: .2, y: 1, n: 3 }], { rings: 30 });
-  const frame = [-5.05, -3.75, -2.55].map((z, i) => T(new THREE.TorusGeometry(1, .035, 8, 40), [0, [.58, .83, .99][i], z], [0, 0, 0], [[.68, .45, 1], [.85, .67, 1], [.77, .59, 1]][i]));
+  const canopy = loft(CAN, { rings: 56 }) /* envolve a cabine: teto a 1,83 m por fora, 1,78 m por dentro */;
+  const spine = loft([{ z: -2.6, w: .4, h: .26, y: 1.34 }, { z: -1, w: .62, h: .42, y: 1.32, n: 3 }, { z: 3, w: .55, h: .4, y: 1.3, n: 3 }, { z: 5.8, w: .26, h: .2, y: 1, n: 3 }], { rings: 30 });
+  const frame = [-4.85, -3.85, -2.75].map((z, i) => T(new THREE.TorusGeometry(1, .034, 8, 56), [0, [.655, .77, .845][i], z], [0, 0, 0], [[1.035, .85, 1], [1.17, 1.1, 1], [1.08, .99, 1]][i]));
   const wing = [[0, 0], [4.4, 2.9], [4.4, 4.5], [3.6, 4.9], [0, 4.4]], wg = plate(wing, .14, .07), flap = plate([[1.2, 4.55], [3.5, 4.95], [3.45, 5.4], [1.2, 5.1]], .08, .03);
   const w1 = [], a1 = [], d1 = [], m1 = [];
   for (const s of [1, -1]) {
@@ -98,7 +100,7 @@ export function buildShip(n3) {
   const pu = { uPat: { value: 0 }, uPc: { value: new THREE.Color() }, uPd: { value: new THREE.Color() } }; hull.onBeforeCompile = s => { Object.assign(s.uniforms, pu); s.vertexShader = 'varying vec3 vPp;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPp=position;'); s.fragmentShader = `varying vec3 vPp; uniform float uPat; uniform vec3 uPc,uPd; float hp(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); } float np(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec2 e=vec2(0.,1.); return mix(mix(mix(hp(i),hp(i+e.yxx),f.x),mix(hp(i+e.xyx),hp(i+e.yyx),f.x),f.y),mix(mix(hp(i+e.xxy),hp(i+e.yxy),f.x),mix(hp(i+e.xyy),hp(i+e.yyy),f.x),f.y),f.z); }\n` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     { vec3 p=vPp, tx=diffuseColor.rgb/max(diffuse,vec3(.02)); float a=0.,b=0.; if(uPat>.5&&uPat<1.5){ float x=abs(p.x); a=max(step(abs(x-.62),.13)*step(.2,p.y),max(step(abs(x-2.35),.13)*step(.3,p.y),step(abs(x-3.7),.18))); b=step(abs(x-.9),.05)*step(.2,p.y); } else if(uPat<2.5&&uPat>1.5) a=step(p.z+abs(p.x)*.7,-1.2); else if(uPat>2.5&&uPat<3.5) a=step(.5,fract((p.z+p.x*.9)*.24))*step(.4,p.z); else if(uPat>3.5){ float n=np(p*vec3(1.1,1.1,.8)+3.)*.7+np(p*2.7)*.3; a=step(.56,n); b=step(n,.36); } diffuseColor.rgb=mix(mix(diffuseColor.rgb,uPc*tx,a),uPd*tx,b); }`); };
   G.gc = [1, 1, 1]; G.setPaint = p => { p = { ...PAINT0, ...p }; const [, r, m, cc] = FIN[p.fin] || FIN.padrao; hull.color.set(p.hull); acc.color.set(p.acc); dark.color.set(p.dark); for (const q of [hull, acc]) { q.roughness = r; q.metalness = m; q.clearcoat = cc; } pu.uPat.value = p.pat; pu.uPc.value.set(p.acc); pu.uPd.value.set(p.dark); const g = GLOWS[p.glow] || GLOWS.azul; G.gc = g; for (const q of G.plumes) { q.u.uC1.value.set(...g); q.u.uC2.value.set(...g.map(v => .45 + v * .55)); } };
-  G.eye = V(0, 1.02, -3.81); G.ext = [...G.children]; // a cabine por dentro fica em cockpit.js
+  G.eye = V(0, 1.02, -3.81); G.pm = { hull, acc }; G.ext = [...G.children]; // a cabine por dentro fica em cockpit.js
   return G;
 }
 

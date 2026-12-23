@@ -6,7 +6,7 @@ import { ATMO, N3, VZ, fsMat, fsPass, CUBEDIR } from './glsl.js';
 const AIR = /* glsl */`
 precision highp float; ${ATMO}${N3}
 uniform float uTime;
-struct At{ vec3 c; float R,top,H,camH; vec3 bR,bM,sun,sunC; float cAlt,cOn,cThick; vec3 cCol; mat3 w2l; };
+struct At{ vec3 c; float R,top,H,camH; vec3 bR,bM,sun,sunC; float cAlt,cOn,cThick; vec3 cCol; mat3 w2l; vec4 sty; };
 uniform At uA[2]; uniform int uN; uniform samplerCube uC0,uC1; uniform int uSteps; uniform float uFlash;
 vec2 hit(float b,float cc){ float D=b*b-cc; if(D<0.) return vec2(1.,-1.)*1e30; D=sqrt(D); return vec2(-b-D,-b+D); }
 void cloud(int i, At A, vec3 oc, vec3 rd, float t, float dist, inout vec3 L, inout vec3 T){
@@ -36,6 +36,7 @@ void apply(int i, At A, vec3 rd, float dist, inout vec3 col){
     if(ch.x>prev&&ch.x<=t){ seg(si,xd,ch.x-prev,L,T); cloud(i,A,oc,rd,ch.x,dist,L,T); prev=ch.x; }
     if(ch.y>prev&&ch.y<=t){ seg(si,xd,ch.y-prev,L,T); cloud(i,A,oc,rd,ch.y,dist,L,T); prev=ch.y; }
     seg(si,xd,t-prev,L,T); prev=t; }
+  if(A.sty.w>0.) L=mix(L,dot(L,vec3(.3,.55,.15))*A.sty.rgb,A.sty.w); // céu ilustrado
   col=col*T+L;
 }`;
 
@@ -122,7 +123,7 @@ void main(){ vec3 c=s(0.,0.)*.125+(s(-2.,2.)+s(2.,2.)+s(-2.,-2.)+s(2.,-2.))*.031
 const UP = `uniform sampler2D t,b; uniform vec2 px; uniform float k; varying vec2 vUv;
 void main(){ vec3 c=vec3(0.); for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++) c+=texture(t,vUv+vec2(x,y)*px*1.2).rgb*(x==0?2.:1.)*(y==0?2.:1.); gl_FragColor=vec4(texture(b,vUv).rgb+c/16.*k,1.); }`;
 const FINAL = /* glsl */`
-precision highp float; ${CAMU}${VZ} uniform mat3 uCam; ${VEL} uniform sampler2D t,bl,uScn,uLum; uniform float uTime,uExp,uWarp,uSpeed,uFade,uFlash,uHeat,uShake,uVis,uDmg,uCab,uMB; uniform vec3 uFadeC; uniform vec3 uSunS; uniform vec3 uSunCol; uniform vec2 uPx;
+precision highp float; ${CAMU}${VZ} uniform mat3 uCam; ${VEL} uniform sampler2D t,bl,uScn,uLum,uOv; uniform float uOvK; uniform float uTime,uExp,uWarp,uSpeed,uFade,uFlash,uHeat,uShake,uVis,uDmg,uCab,uMB; uniform vec3 uFadeC; uniform vec3 uSunS; uniform vec3 uSunCol; uniform vec2 uPx;
 ${N3}
 vec3 aces(vec3 x){ x*=.72; const mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777), b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); x=a*x; x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.432951)+.238081); return clamp(b*x,0.,1.); }
 float disc(vec2 p,float r,float s){ return smoothstep(r,r*(1.-s),length(p)); }
@@ -136,6 +137,7 @@ void main(){
   if(uMB>0.&&wp<=0.){ float id=textureLod(uScn,vUv,0.).a; if(id<1.5||id>2.5){ vec2 mv=(vUv-prevUv(vUv,zz,id))*uMB; float ml=length(mv*vec2(uAsp,1.)); if(ml>.0011){ mv*=min(1.,.035/ml); float jn=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5; vec3 a=col; float w=1.; for(int i=-4;i<=4;i++){ if(i==0) continue; vec2 q=uv+mv*(float(i)+jn)/4.; float qi=textureLod(uScn,q,0.).a; float k=(qi>1.5&&qi<3.5)?0.:1.; a+=min(texture(t,q).rgb,vec3(40.))*k; w+=k; } col=a/w; } } }
   if(nr<.5&&(uSpeed>.02||wp>.02)){ vec3 a=vec3(0.); float w=uSpeed*.05+wp*.18; for(int i=1;i<=7;i++){ vec2 q=uv-c*w*float(i)/7.*smoothstep(.12,.8,r); if(uCab>0.&&vz(textureLod(uDep,q,0.).r)<uCab) q=uv; a+=min(texture(t,q).rgb,vec3(6.)); } col=mix(col,a/7.,.75*smoothstep(.1,.6,r)); }
   vec3 bm=texture(bl,uv).rgb; col=mix(col,col*.985+bm*.075,1.);
+  if(uOvK>0.){ vec4 o=textureLod(uOv,vUv,0.); col=col*(1.-o.a)+o.rgb; } // telas, visor e letreiros da cabine: resolução cheia, sem desfoque
   if(uSunS.z>0.){ vec2 s=uSunS.xy*vec2(uAsp,1.); vec2 p=ca; float vis=uVis*uSunS.z; vec3 f=vec3(0.); vec2 ax=-s; 
     f+=vec3(.25,.5,1.)*disc(p-ax*.55,.055,.3)*.035+vec3(.9,.5,.2)*disc(p-ax*.8,.028,.5)*.05+vec3(.3,.9,.6)*disc(p-ax*1.35,.085,.2)*.022+vec3(.8,.3,.6)*disc(p+ax*.42,.04,.6)*.03+vec3(.5,.6,1.)*disc(p-ax*1.75,.15,.12)*.016;
     float rr=length(p-s); f+=vec3(.55,.7,1.)*exp(-abs(p.y-s.y)*150.)*exp(-abs(p.x-s.x)*2.6)*.22; f+=uSunCol*exp(-rr*7.)*.12; col+=f*uSunCol*vis; }
@@ -177,14 +179,14 @@ const JIT = Array.from({ length: 16 }, (_, i) => [halton(i + 1, 2) - .5, halton(
 export class Post {
   constructor(renderer, n3) {
     this.r = renderer; const w = x => ({ value: x }), V = () => new THREE.Vector3(), V2 = () => new THREE.Vector2(), M = () => new THREE.Matrix4();
-    const at = () => ({ c: V(), R: 1, top: 1, H: 1, camH: 1, bR: V(), bM: V(), sun: V(), sunC: V(), cAlt: 1, cOn: 0, cThick: 1, cCol: V(), w2l: new THREE.Matrix3() });
+    const at = () => ({ c: V(), R: 1, top: 1, H: 1, camH: 1, bR: V(), bM: V(), sun: V(), sunC: V(), cAlt: 1, cOn: 0, cThick: 1, cCol: V(), w2l: new THREE.Matrix3(), sty: new THREE.Vector4() });
     this.black = new THREE.WebGLCubeRenderTarget(1); this.A = [at(), at()]; this.fr = 0; this.reset = true; this.taa = true; this.mb = 1;
     const C = this.uc = { uDep: w(null), uFC: w(1), uNear: w(.12), uTanF: w(1), uAsp: w(1), uCam: w(new THREE.Matrix3()), uP0: w(M()), uP2: w(M()) };
     this.ua = { ...C, uN3: w(n3), uCol: w(null), uAO: w(null), uAPx: w(V2()), uJ: w(V2()), uAOk: w(1), uWat: w(1), uEnv: w(this.black.texture), uWOff: w(V()), uTime: w(0), uA: w(this.A), uN: w(0), uC0: w(this.black.texture), uC1: w(this.black.texture), uSteps: w(16), uFlash: w(0) };
     this.uo = { ...C, uFr: w(0), uSunV: w(new THREE.Vector4()), uPx: w(V2()) };
     this.ut = { ...C, uCur: w(null), uHis: w(null), uIn: w(V2()), uOut: w(V2()), uJit: w(V2()), uReset: w(1) };
     this.ul = { t: w(null), uPrev: w(null), uK: w(1), uDay: w(0) };
-    this.uf = { ...C, uN3: w(n3), t: w(null), bl: w(null), uScn: w(null), uLum: w(null), uMB: w(0), uTime: w(0), uExp: w(1), uWarp: w(0), uSpeed: w(0), uFade: w(1), uFadeC: w(V()), uFlash: w(0), uHeat: w(0), uShake: w(0), uVis: w(0), uDmg: w(0), uCab: w(0), uSunS: w(V()), uSunCol: w(new THREE.Vector3(1, 1, 1)), uPx: w(V2()) };
+    this.uf = { ...C, uN3: w(n3), t: w(null), bl: w(null), uScn: w(null), uLum: w(null), uOv: w(null), uOvK: w(0), uMB: w(0), uTime: w(0), uExp: w(1), uWarp: w(0), uSpeed: w(0), uFade: w(1), uFadeC: w(V()), uFlash: w(0), uHeat: w(0), uShake: w(0), uVis: w(0), uDmg: w(0), uCab: w(0), uSunS: w(V()), uSunCol: w(new THREE.Vector3(1, 1, 1)), uPx: w(V2()) };
     this.ud = { t: w(null), px: w(V2()), uFirst: w(0) }; this.uu = { t: w(null), b: w(null), px: w(V2()), k: w(1) }; this.uy = { t: w(null) };
     this.mA = fsMat(ATM, this.ua); this.mO = fsMat(AOF, this.uo); this.uob = { ...C, uPx: this.uo.uPx, uAO: w(null) }; this.mB = fsMat(AOB, this.uob); this.mT = fsMat(TAA, this.ut); this.mL = fsMat(LUM, this.ul); this.mF = fsMat(FINAL, this.uf); this.mD = fsMat(DOWN, this.ud); this.mU = fsMat(UP, this.uu); this.mC = fsMat(COPY, this.uy); this.bloomOn = true;
     const o1 = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }; this.lum = [new THREE.WebGLRenderTarget(1, 1, o1), new THREE.WebGLRenderTarget(1, 1, o1)];
@@ -214,12 +216,12 @@ export class Post {
     a.uCol.value = this.scene.texture; a.uAO.value = this.ao2.texture; a.uAPx.value.set(1 / this.ao.width, 1 / this.ao.height); a.uJ.value.set(j[0] / w, j[1] / h); fsPass(R, this.mA, this.at);
     // resolução temporal
     const t = this.ut, src0 = this.his[0], dst = this.his[1]; t.uCur.value = this.at.texture; t.uHis.value = src0.texture; t.uIn.value.set(w, h); t.uOut.value.set(W, H); t.uJit.value.set(...j); t.uReset.value = this.reset || !this.taa ? 1 : 0; fsPass(R, this.mT, dst); this.his = [dst, src0]; let img = dst;
-    if (this.over) { this.cmp ||= new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: false }); this.uy.t.value = dst.texture; fsPass(R, this.mC, this.cmp); const m = cam.layers.mask, ac = R.autoClear; R.autoClear = false; cam.layers.set(1); R.setRenderTarget(this.cmp); R.render(this.over, cam); cam.layers.mask = m; R.autoClear = ac; img = this.cmp; }
+    if (this.over) { this.cmp ||= new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: false }); const m = cam.layers.mask, ac = R.autoClear, ca = R.getClearAlpha(); R.autoClear = false; cam.layers.set(1); R.setRenderTarget(this.cmp); R.setClearAlpha(0); R.clear(true, false, false); R.setClearAlpha(ca); R.render(this.over, cam); cam.layers.mask = m; R.autoClear = ac; }
     let src = img.texture, x = W, y = H;
     this.d.forEach((t, i) => { this.ud.t.value = src; this.ud.px.value.set(1 / x, 1 / y); this.ud.uFirst.value = i ? 0 : 1; fsPass(R, this.mD, t); src = t.texture; x = t.width; y = t.height; });
     for (let i = 5; i >= 0; i--) { const q = i === 5 ? this.d[6] : this.up[i + 1]; this.uu.t.value = q.texture; this.uu.b.value = this.d[i].texture; this.uu.px.value.set(1 / q.width, 1 / q.height); fsPass(R, this.mU, this.up[i]); }
     { const l = this.ul, [p, n] = this.lum; l.t.value = dst.texture; l.uPrev.value = p.texture; l.uK.value = this.reset ? 1 : 1 - Math.exp(-dt * 1.6); fsPass(R, this.mL, n); this.lum = [n, p]; this.uf.uLum.value = n.texture; }
-    const f = this.uf; f.t.value = img.texture; f.uScn.value = this.scene.texture; f.uMB.value = this.reset ? 0 : this.mb * Math.min(1.5, .0167 / Math.max(dt, .004)) * .5; f.uPx.value.set(1 / W, 1 / H); f.uCab.value = this.near || 0; f.bl.value = this.up[0].texture; fsPass(R, this.mF, null);
+    const f = this.uf; f.t.value = img.texture; f.uOv.value = this.over ? this.cmp.texture : null; f.uOvK.value = this.over ? 1 : 0; f.uScn.value = this.scene.texture; f.uMB.value = this.reset ? 0 : this.mb * Math.min(1.5, .0167 / Math.max(dt, .004)) * .5; f.uPx.value.set(1 / W, 1 / H); f.uCab.value = this.near || 0; f.bl.value = this.up[0].texture; fsPass(R, this.mF, null);
     this.pv.copy(pvNow); this.pp.copy(cp); if (obj) { this.po.p.copy(obj.p); this.po.q.copy(obj.q); } this.po.on = !!obj; this.reset = false;
   }
 }
