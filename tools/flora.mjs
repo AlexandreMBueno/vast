@@ -1,0 +1,20 @@
+// Gera docs/flora/*.bin com plantas da AstrobotanyJS (MIT, © 2026 Adam Sturrock) já prontas e leves para o jogo.
+// Uso: node tools/flora.mjs <pasta da AstrobotanyJS> [mundo]
+import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
+const lib = path.resolve(process.argv[2]), { grow, simplify } = await import(pathToFileURL(lib + '/src/index.js')), only = process.argv[3];
+// camada, família, semente, altura no jogo (m), peso, detalhe, malha de perto, malha de longe
+const W = { aurora: { pal: { base: '#123c3e', stem: '#1f6f6a', top: '#4fae98', disc: '#ff8f73', throat: '#8f2f4a', rim: '#ffd9b8', tip: '#ff6f5e', thread: '#ffe9cf', glow: '#ffb48a', glow2: '#7df5dc' }, sp: [
+  ['tree', 'sfsporetower', 3, 13, 1, .06, 0, 15], ['tree', 'oneleaf', 3, 9, .9, .06, 0, 16], ['tree', 'sftelvanni', 3, 17, .5, .06, 0, 15], ['tree', 'fanwood', 3, 11, 1, .06, 56, 20], ['tree', 'parasol', 3, 15, .35, .06, 30, 10],
+  ['plant', 'callalily', 3, 1.5, 1, .06, 0, 8], ['plant', 'crownfire', 3, 2.2, .7, .06, 0, 10], ['plant', 'flutedanemone', 3, 1.2, .8, .06, 0, 8], ['plant', 'leafhand', 3, 1.3, 1, .06, 0, 9], ['plant', 'fanleaf', 3, 1.6, 1, .06, 0, 8], ['plant', 'spiretower', 3, 2.6, .5, .06, 46, 10]] } };
+const oct = (x, y, z) => { const s = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1; x /= s; y /= s; z /= s; if (y < 0) [x, z] = [(1 - Math.abs(z)) * (x < 0 ? -1 : 1), (1 - Math.abs(x)) * (z < 0 ? -1 : 1)]; return [Math.round(x * 127), Math.round(z * 127)]; };
+function pack(d, k) {
+  // descarta o que fica enterrado e os vértices sem uso
+  const P = d.position, idx = [], map = new Map(), use = []; for (let i = 0; i < d.index.length; i += 3) { const t = [d.index[i], d.index[i + 1], d.index[i + 2]]; if (t.every(v => P[v * 3 + 1] * k < -.25)) continue; if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2]) continue; for (const v of t) { if (!map.has(v)) { map.set(v, use.length); use.push(v); } idx.push(map.get(v)); } }
+  const n = use.length, mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (const v of use) for (let a = 0; a < 3; a++) { const q = P[v * 3 + a] * k; mn[a] = Math.min(mn[a], q); mx[a] = Math.max(mx[a], q); }
+  if (n > 65535) throw Error('vértices demais'); const pos = new Uint16Array(n * 3), rest = new Uint8Array(n * 8), nr = new Int8Array(rest.buffer);
+  use.forEach((v, j) => { for (let a = 0; a < 3; a++) pos[j * 3 + a] = Math.round((P[v * 3 + a] * k - mn[a]) / (mx[a] - mn[a] || 1) * 65535); const o = oct(d.normal[v * 3], d.normal[v * 3 + 1], d.normal[v * 3 + 2]); nr[j * 8] = o[0]; nr[j * 8 + 1] = o[1]; const g = d.glow, s = g[v * 4 + 3] / 255, ao = .45 + .55 * d.ink[v * 4 + 3] / 255; for (let a = 0; a < 3; a++) { const c = (d.ink[v * 4 + a] / 255) ** 2 * ao, l = (g[v * 4 + a] / 255) ** 2, m = c + (l - c) * Math.min(.8, s); rest[j * 8 + 2 + a] = Math.round(Math.sqrt(m) * 255); } rest[j * 8 + 5] = g[v * 4 + 3]; rest[j * 8 + 6] = d.skin?.[v * 4] ?? 80; });
+  return { h: { n, i: idx.length, mn, mx }, b: [pos, rest, new Uint16Array(idx)] };
+}
+for (const w in W) { if (only && w !== only) continue; const H = [], B = []; let off = 0; const put = q => { const e = { ...q.h, at: off }; for (const a of q.b) { let b = Buffer.from(a.buffer, a.byteOffset, a.byteLength); if (b.length % 4) b = Buffer.concat([b, Buffer.alloc(4 - b.length % 4)]); B.push(b); off += b.length; } return e; };
+  for (const [layer, fam, seed, m, wt, det, near, far] of W[w].sp) { const d = grow({ family: fam, seed, palette: W[w].pal, hue: 0 }, { detail: det }), k = m / d.height, a = pack(near ? simplify(d, near) : d, k), b = pack(simplify(d, far), k); console.log(w, fam, 'perto', a.h.i / 3, 'longe', b.h.i / 3); H.push({ layer, fam, w: wt, h: m, near: put(a), far: put(b) }); }
+  let j = Buffer.from(JSON.stringify(H)); j = Buffer.concat([j, Buffer.alloc((4 - j.length % 4) % 4, 32)]); const l = Buffer.alloc(4); l.writeUInt32LE(j.length); fs.writeFileSync(`docs/flora/${w}.bin`, Buffer.concat([l, j, ...B])); console.log(w, (fs.statSync(`docs/flora/${w}.bin`).size / 1024 | 0) + ' KB'); }
