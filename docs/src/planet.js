@@ -44,22 +44,28 @@ vec4 ringAt(float r){
 float ringShadow(vec3 p, vec3 L){ if(uRing.y<=0.) return 1.; float t=-p.y/(abs(L.y)<1e-4?1e-4:L.y); if(t<=0.) return 1.; return 1.-ringAt(length((p+L*t).xz)).a*.85; }
 `;
 
+// Os pedaços do relevo moram em blocos grandes de vértices e saem em poucos comandos de desenho.
+// O número do vértice diz a qual pedaço ele pertence; os dados de cada pedaço vêm de uma textura.
+const NV = (N + 1) ** 2 + 4 * (N + 1), PAGE = 128, glv = f => FACES.map(q => `vec3(${q[f].map(x => x.toFixed(1)).join()})`).join();
 const TV = /* glsl */`
 attribute vec4 aN; attribute vec4 aC; attribute vec2 aHM;
-uniform vec3 uC; uniform float uMorph;
-varying vec3 vP,vN,vUp,vW; varying vec4 vC; varying float vH;
+uniform highp sampler2D uChk; uniform mat3 uRot;
+varying vec3 vP,vN,vUp,vW; varying vec4 vC; varying float vH; flat varying highp vec3 uOff,uCamL,uAx,uAy;
 ${LOGV}
+const vec3 FX[6]=vec3[6](${glv(1)}), FY[6]=vec3[6](${glv(2)});
 void main(){
-  vec3 up=normalize(uC+position); vec3 p=position+up*aHM.y*uMorph;
+  int s=gl_VertexID/${NV}; vec4 a=texelFetch(uChk,ivec2(0,s),0), b=texelFetch(uChk,ivec2(1,s),0); int f=int(b.w+.5);
+  uOff=texelFetch(uChk,ivec2(2,s),0).xyz; uCamL=texelFetch(uChk,ivec2(3,s),0).xyz; uAx=FX[f]; uAy=FY[f];
+  vec3 up=normalize(b.xyz+position); vec3 p=position+up*aHM.y*a.w;
   vP=p; vN=aN.xyz; vC=aC; vH=aHM.x; vUp=up;
-  vec4 mv=modelViewMatrix*vec4(p,1.); vW=(modelMatrix*vec4(p,1.)).xyz; gl_Position=projectionMatrix*mv;
+  vW=uRot*p+a.xyz; vec4 mv=viewMatrix*vec4(vW,1.); gl_Position=projectionMatrix*mv;
   #include <logdepthbuf_vertex>
 }`;
 const TF = /* glsl */`
 precision highp float; precision highp sampler2DShadow; precision highp sampler2DArray;
 ${LOGF}
 ${ATMO}${N3}${RINGS}
-uniform vec3 uC,uOff,uCamL,uSun,uSunC,uAx,uAy,uAmb,uLiqC,uRock; uniform float uR,uTime,uLiq,uTexOn,uNightOn,uCloudOn,uCloudAlt,uStar,uLamp,uPrb,uGloss,uJn; uniform vec3 uLampP,uLampD; uniform vec4 uLay; uniform mat3 uL2W; uniform vec3 uTint;
+flat varying highp vec3 uOff,uCamL,uAx,uAy; uniform vec3 uSun,uSunC,uAmb,uLiqC,uRock; uniform float uR,uTime,uLiq,uTexOn,uNightOn,uCloudOn,uCloudAlt,uStar,uLamp,uPrb,uGloss,uJn; uniform vec3 uLampP,uLampD; uniform float uSty; uniform vec4 uLay; uniform mat3 uL2W; uniform vec3 uTint;
 uniform sampler2D uDet,uTex,uNight; uniform sampler2DArray uGnd; uniform samplerCube uCloud,uEnv; uniform vec4 uAt; uniform vec3 uBR,uBM; // uAt: H,on
 uniform sampler2DShadow uShT; uniform mat4 uShM; uniform float uShOn;
 varying vec3 vP,vN,vUp,vW; varying vec4 vC; varying float vH;
@@ -83,13 +89,18 @@ void main(){
   vec4 d1=texture(uDet,q/64.), d2=texture(uDet,q/512.+.3), d3=texture(uDet,q/4096.+.6), d4=texture(uDet,q/32768.+.1);
   vec3 alb=vC.rgb*vC.rgb; float fert=vC.a, slope=1.-dot(N,up), H=vH;
   if(uTexOn>.5){ vec3 t=texEq(uTex,up).rgb; alb=mix(t*alb*2.,t,.25); alb=mix(vec3(dot(alb,vec3(.3,.55,.15))),alb,.84)*uTint; }
-  else { float l=dot(alb,vec3(.3,.55,.15)); alb=mix(vec3(l),alb,.66); alb*=mix(vec3(1.),vec3(1.75,1.2,.75),smoothstep(.36,.66,d2.b*.4+d1.a*.35+d3.b*.25)*fert*.75); }
+  else if(uSty<.5){ float l=dot(alb,vec3(.3,.55,.15)); alb=mix(vec3(l),alb,.66); alb*=mix(vec3(1.),vec3(1.75,1.2,.75),smoothstep(.36,.66,d2.b*.4+d1.a*.35+d3.b*.25)*fert*.75); }
   float dt=d1.b*.3+d2.b*.3+d3.b*.25+d4.b*.15, dv=dt-.5, mid=exp(-dist/900.);
-  alb*=1.+dv*1.35;
-  float wr=smoothstep(.09,.27,slope+(d2.b-.5)*.1+(d1.b-.5)*.07); alb=mix(alb,uRock*(.7+.6*d2.a),wr*(uTexOn>.5?.45:.7)*step(.001,uRock.r+uRock.g));
-  vec2 g=(d1.rg-.5)*.45*exp(-dist/2500.)+(d2.rg-.5)*.7*exp(-dist/2e4)+(d3.rg-.5)*.7*exp(-dist/1.6e5)+(d4.rg-.5)*.5; g*=.55+.9*slope;
+  if(uSty>.5){ // ilustrado: manchas grandes de borda macia, sem granulado
+    float p1=smoothstep(.44,.56,d2.b*.35+d3.b*.65), p2=smoothstep(.47,.6,d2.a*.5+d3.a*.5+(d1.b-.5)*.12*exp(-dist/90.)); if(uTexOn>.5) alb=mix(alb,mix(mix(vec3(.34,.21,.11),vec3(.46,.32,.17),p2),mix(vec3(.10,.22,.045),vec3(.20,.31,.06),p2),smoothstep(.2,.55,fert)),step(0.,H)*.8*exp(-dist/2600.)); alb*=mix(.8,1.16,p1); alb=mix(alb,alb*vec3(1.22,1.08,.86),p2*.6); float nr=exp(-dist/34.); if(uTexOn<.5){ float l=dot(alb,vec3(.3,.55,.15)); alb=mix(vec3(l),alb,.86); } alb*=1.+nr*(.17*smoothstep(.42,.6,texture(uDet,q/3.1).b)+.12*smoothstep(.45,.58,texture(uDet,q/1.15+.7).a)-.13); }
+  else alb*=1.+dv*1.35;
+  float wr=smoothstep(.09,.27,slope+(d2.b-.5)*.1+(d1.b-.5)*.07); vec3 rkc=uRock*(.7+.6*d2.a); if(uSty>.5){ float hb=H/34.+(d3.b-.5)*3.+(d2.b-.5)*.5, b1=smoothstep(.3,.42,fract(hb))*smoothstep(1.,.86,fract(hb)), b2=step(.5,fract(floor(hb)*.381966)); rkc=uRock*mix(.82,1.5,mix(b1*.5,b1,b2)); rkc=mix(rkc,rkc*vec3(1.35,1.02,.8),b2*b1*.6); rkc=mix(uRock*1.15,rkc,exp(-dist/9000.)); wr=smoothstep(.13,.19,slope+(d2.b-.5)*.06); }
+  alb=mix(alb,rkc,wr*(uSty>.5?.94:uTexOn>.5?.45:.7)*step(.001,uRock.r+uRock.g));
+  vec2 g=(d1.rg-.5)*.45*exp(-dist/2500.)+(d2.rg-.5)*.7*exp(-dist/2e4)+(d3.rg-.5)*.7*exp(-dist/1.6e5)+(d4.rg-.5)*.5; g*=.55+.9*slope; if(uSty>.5) g=(d2.rg-.5)*.32*exp(-dist/2e4)+(d3.rg-.5)*.5*exp(-dist/1.6e5)+(d4.rg-.5)*.4;
   float rough=.94, cav=.5, dn=exp(-dist/1700.);
-  if(dn>.01){ // materiais PBR, misturados pela altura de cada um
+  if(uSty>.5&&dn>.01){ // uma camada só, suave: menos leituras de textura e nada menor que o pixel
+    gF=1.; gQ=q*(wr>.5?1.4:2.2); gX=qx*(wr>.5?1.4:2.2); gY=qy*(wr>.5?1.4:2.2); vec4 a=lay(wr>.5?uLay.z:fert>.35?uLay.w:uLay.x); float k=exp(-dist/160.); g+=a.xy*(wr>.5?.8:0.)*k; if(wr<.5) g+=((texture(uDet,q/9.).rg-.5)*.16+(texture(uDet,q/2.7+.4).rg-.5)*.07*exp(-dist/14.))*exp(-dist/70.); if(wr<.5) a=vec4(0.,0.,.5+(d1.b-.5)*.8,.62); cav=mix(.62,mix(.62,a.w,.5),k); alb*=mix(1.,.86+.28*a.b,k); rough=.9; }
+  else if(dn>.01){ // materiais PBR, misturados pela altura de cada um
     gF=smoothstep(14.,110.,dist); float mac=smoothstep(.40,.62,d1.a*.45+d2.a*.55), wp=smoothstep(.12,.6,fert+(d1.b-.5)*.5)*(1.-wr); vec4 W=vec4((1.-mac),mac,0.,0.)*(1.-wr)*(1.-wp); W.z=wr; W.w=wp; vec4 a=vec4(0.),b=a,c=a,e=a,hh=vec4(-9.);
     float px=0.; if(dist<22.){ vec2 vt=vec2(dot(Vv,uAx),dot(Vv,uAy))/max(dot(Vv,up),.35); float hp=textureGrad(uGnd,vec3(q/4.,wp>.5?uLay.w:wr>.5?uLay.z:mac>.5?uLay.y:uLay.x),qx/4.,qy/4.).b; q+=vt*(hp-.6)*.075*smoothstep(22.,6.,dist); }
     gQ=q; gX=qx; gY=qy;
@@ -118,7 +129,7 @@ void main(){
   else Ts=vec3(smoothstep(-.004,.004,mu));
   float cs=1.; if(uCloudOn>.5){ vec3 cd=normalize(up+uSun*uCloudAlt/uR/max(mu,.12)); float cv=texture(uCloud,cd).r; cs=1.-.72*smoothstep(.05,.8,cv); }
   float sh=shadow()*ringShadow(up*uR,uSun);
-  float nl=max(dot(n,uSun),0.); if(!water){ nl*=smoothstep(-.02,.06,dot(N,uSun)+.02); nl*=clamp(nl*1.6+cav*cav*2.4-.05,0.,1.); } // microssombra
+  float nl=max(dot(n,uSun),0.); if(!water){ nl*=smoothstep(-.02,.06,dot(N,uSun)+.02); nl*=uSty>.5?1.:clamp(nl*1.6+cav*cav*2.4-.05,0.,1.); } // microssombra
   vec3 S=uSunC*Ts*cs*sh; 
   float day=smoothstep(-.16,.35,mu); vec3 amb=uAmb*day*(.55+.45*dot(n,up))*mix(1.,.75,1.-cs);
   float pk=uPrb*exp(-dist/6e4); if(pk>.01) amb=mix(amb,textureLod(uEnv,uL2W*n,4.6).rgb*1.12,pk); amb+=vec3(.0034,.0042,.0064)*uStar;
@@ -144,7 +155,23 @@ void main(){ vec3 d=cubeDir(); float v;
 // materiais de cada tipo de mundo: chão, chão alternativo, encosta, vegetação
 const LAYK = { rock: [LAY.po, LAY.cascalho, LAY.rocha, LAY.solo], desert: [LAY.areia, LAY.cascalho, LAY.estratos, LAY.solo], temperate: [LAY.cascalho, LAY.areia, LAY.rocha, LAY.solo], ocean: [LAY.areia, LAY.cascalho, LAY.rocha, LAY.solo], exotic: [LAY.areia, LAY.placas, LAY.estratos, LAY.solo], ice: [LAY.neve, LAY.placas, LAY.rocha, LAY.neve], lava: [LAY.placas, LAY.cascalho, LAY.rocha, LAY.placas], toxic: [LAY.placas, LAY.po, LAY.estratos, LAY.solo], mars: [LAY.po, LAY.cascalho, LAY.estratos, LAY.po], venus: [LAY.placas, LAY.estratos, LAY.rocha, LAY.po] };
 let IDX = null, GEOS = 0;
-const NOP = () => { };
+class Page extends THREE.Mesh { // um bloco com lugar para n pedaços
+  constructor(T, n) {
+    const g = new THREE.BufferGeometry(), at = (k, a, c, nm) => { const b = new THREE.BufferAttribute(a, c, nm); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); };
+    if (!IDX) { const I = chunkIndex(), a = new Uint32Array(I.length * PAGE); for (let s = 0, o = 0; s < PAGE; s++) for (let i = 0; i < I.length; i++) a[o++] = I[i] + s * NV; IDX = new THREE.BufferAttribute(a, 1); IDX.each = I.length; }
+    g.setIndex(IDX); at('position', new Float32Array(n * NV * 3), 3); at('aN', new Int16Array(n * NV * 4), 4, true); at('aC', new Uint8Array(n * NV * 4), 4, true); at('aHM', new Float32Array(n * NV * 2), 2);
+    super(g, T.mat); this.n = n; this.d = new Float32Array(n * 16); const t = this.tex = new THREE.DataTexture(this.d, 4, n, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true;
+    this.freeS = Array.from({ length: n }, (_, i) => n - 1 - i); this.list = []; this.frustumCulled = false; this.matrixAutoUpdate = this.matrixWorldAutoUpdate = false;
+    this.isBatchedMesh = true; this._multiDrawStarts = new Int32Array(n); this._multiDrawCounts = new Int32Array(n).fill(IDX.each); this._multiDrawCount = 0; this._matricesTexture = this._indirectTexture = this._colorsTexture = null;
+    this.onBeforeRender = (r, sc, cam) => { // só o que está dentro da vista
+      const e = VP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements; for (let k = 0; k < 4; k++) { const a = k >> 1, q = k & 1 ? -1 : 1, x = e[3] + q * e[a], y = e[7] + q * e[4 + a], z = e[11] + q * e[8 + a], l = 1 / Math.hypot(x, y, z); PL[k * 4] = x * l; PL[k * 4 + 1] = y * l; PL[k * 4 + 2] = z * l; PL[k * 4 + 3] = (e[15] + q * e[12 + a]) * l; }
+      let c = 0; const d = this.d; for (const o of this.list) { const i = o.i * 16, x = d[i], y = d[i + 1], z = d[i + 2], m = -o.rad; if (PL[0] * x + PL[1] * y + PL[2] * z + PL[3] < m || PL[4] * x + PL[5] * y + PL[6] * z + PL[7] < m || PL[8] * x + PL[9] * y + PL[10] * z + PL[11] < m || PL[12] * x + PL[13] * y + PL[14] * z + PL[15] < m) continue; this._multiDrawStarts[c++] = o.i * IDX.each * 4; }
+      this._multiDrawCount = c; T.u.uChk.value = this.tex; T.mat.uniformsNeedUpdate = true; };
+  }
+  put(k, a, i, s) { const b = this.geometry.attributes[k]; b.array.set(a, i * NV * s); b.addUpdateRange(i * NV * s, NV * s); b.needsUpdate = true; }
+  dispose() { this.geometry.setIndex(null); this.geometry.dispose(); this.tex.dispose(); }
+}
+const VP = new THREE.Matrix4(), PL = new Float64Array(16);
 export class Terrain {
   static n = 0;
   constructor(b, env) {
@@ -152,20 +179,19 @@ export class Terrain {
     pool.all({ t: 'planet', id: this.id, s: this.s });
     this.T = makeTerrain(this.s, maps);
     this.maxL = Math.max(3, Math.ceil(Math.log2(this.R * Math.PI / 2 / N / 1.3)));
-    IDX ||= new THREE.BufferAttribute(chunkIndex(), 1);
     const s = this.s, a = b.atmo, rg = b.rings, w = x => ({ value: x });
     const tint = a ? v3(...a.bR).multiplyScalar(1 / Math.max(...a.bR)) : v3();
     this.u = {
-      uN3: w(env.n3), uDet: w(env.detail), uC: w(v3()), uOff: w(v3()), uCamL: w(v3()), uAx: w(v3()), uAy: w(v3()), uMorph: w(0), uSun: w(v3(0, 1, 0)), uSunC: w(v3(3, 3, 3)),
+      uN3: w(env.n3), uDet: w(env.detail), uChk: w(null), uRot: w(new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(b.q))), uSun: w(v3(0, 1, 0)), uSunC: w(v3(3, 3, 3)),
       uAmb: w(a ? tint.lerp(v3(1, 1, 1), .35).multiplyScalar(Math.min(1.1, .35 + a.dens * .55)) : v3()), uLiqC: w(v3(...(b.liquidCol || [0, 0, 0]))), uLiq: w(s.liquid || 0), uRock: w(s.tex ? v3(s.map === 'earth' ? .13 : 0, s.map === 'earth' ? .11 : 0, s.map === 'earth' ? .09 : 0) : v3(...s.pal.rock)),
       uR: w(this.R), uTime: env.time, uTexOn: w(s.tex ? 1 : 0), uTex: w(s.tex ? tex(s.tex) : white), uNightOn: w(s.night ? 1 : 0), uNight: w(s.night ? tex(s.night) : white),
       uCloudOn: w(0), uCloud: w(null), uCloudAlt: w(4000), uStar: w(a ? 7 : 1), uAt: w(new THREE.Vector4(a ? a.H : 1, a ? 1 : 0, 0, 0)), uBR: w(v3(...(a ? a.bR : [0, 0, 0]))), uBM: w(v3(...(a ? a.bM : [0, 0, 0]))),
-      uShT: env.shT, uShM: env.shM, uShOn: w(0), uGnd: env.gnd, uEnv: env.prb, uJn: env.jn, uPrb: w(0), uTint: w(b.key === 'mars' ? new THREE.Vector3(1.08, 1.16, .84) : new THREE.Vector3(1, 1, 1)), uL2W: w(new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(b.q))), uLay: w(new THREE.Vector4(...LAYK[b.key] || LAYK[b.kind] || LAYK.rock)), uGloss: w({ ice: .34, lava: .12, toxic: .16 }[b.kind] || .02), uLamp: w(0), uLampP: w(v3()), uLampD: w(v3(0, 0, 1)),
+      uShT: env.shT, uShM: env.shM, uShOn: w(0), uGnd: env.gnd, uEnv: env.prb, uJn: env.jn, uPrb: w(0), uTint: w(b.key === 'mars' ? new THREE.Vector3(1.08, 1.16, .84) : new THREE.Vector3(1, 1, 1)), uL2W: w(new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(b.q))), uSty: w(s.sty ? 1 : 0), uLay: w(new THREE.Vector4(...LAYK[b.key] || LAYK[b.kind] || LAYK.rock)), uGloss: w({ ice: .34, lava: .12, toxic: .16 }[b.kind] || .02), uLamp: w(0), uLampP: w(v3()), uLampD: w(v3(0, 0, 1)),
       uRingT: w(rg?.tex ? tex(rg.tex, true, 'png') : white), uRing: w(rg ? new THREE.Vector4(rg.r0, rg.r1, rg.tex ? 0 : rg.seed + 3, rg.dens) : new THREE.Vector4()), uRingC: w(v3(...(rg?.col || [1, 1, 1]))),
     };
     this.mat = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: TV, fragmentShader: TF });
     this.roots = []; for (let f = 0; f < 6; f++) this.roots.push(this.node(f, 0, 0, 0));
-    this.vis = []; this.cam = v3(); this.hMax = this.s.map ? 12000 : this.s.amp * 2.6; this.lod = 3.2; this.qi = b.q.clone().invert();
+    this.vis = []; this.pages = []; this.low = 0; this.cam = v3(); this.hMax = this.s.map ? 12000 : this.s.amp * 2.6; this.lod = 3.2; this.qi = b.q.clone().invert();
   }
   node(f, L, i, j) {
     const S = 2 ** L, d = faceDir(f, -1 + 2 * (i + .5) / S, -1 + 2 * (j + .5) / S);
@@ -173,38 +199,40 @@ export class Terrain {
   }
   height(dirL, cell) { return this.T.height(dirL.x, dirL.y, dirL.z, cell); }
   attach(n, m) {
-    const g = new THREE.BufferGeometry(); g.setIndex(IDX);
-    g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3)); g.setAttribute('aN', new THREE.BufferAttribute(m.nor, 4, true)); g.setAttribute('aC', new THREE.BufferAttribute(m.col, 4, true)); g.setAttribute('aHM', new THREE.BufferAttribute(m.hm, 2));
-    g.boundingSphere = new THREE.Sphere(v3(), m.rad);
-    const e = new THREE.Mesh(g, this.mat), c = v3(...m.c), F = FACES[n.f], u = this.u, P = 32768, off = v3(c.x % P, c.y % P, c.z % P), ax = v3(...F[1]), ay = v3(...F[2]);
-    e.quaternion.copy(this.b.q); e.updateMatrix(); e.matrixWorld.copy(e.matrix); e.matrixAutoUpdate = e.matrixWorldAutoUpdate = false; e.updateMatrixWorld = e.updateWorldMatrix = NOP; e.visible = false; n.cw = c.clone().applyQuaternion(this.b.q); n.mesh = e; n.c = c; n.hc = (m.mn + m.mx) / 2; n.born = 0; n.asked = false; this.count++;
-    e.onBeforeRender = () => { u.uC.value.copy(c); u.uOff.value.copy(off); u.uCamL.value.copy(this.cam).sub(c); u.uAx.value.copy(ax); u.uAy.value.copy(ay); u.uMorph.value = Math.max(0, 1 - (this.env.time.value - n.born) / .45); this.mat.uniformsNeedUpdate = true; };
-    this.group.add(e);
+    let p = this.pages.find(q => q.freeS.length); if (!p) { p = new Page(this, this.pages.length ? PAGE : 24); this.pages.push(p); this.group.add(p); }
+    const i = p.freeS.pop(), c = v3(...m.c), P = 32768; p.put('position', m.pos, i, 3); p.put('aN', m.nor, i, 4); p.put('aC', m.col, i, 4); p.put('aHM', m.hm, i, 2);
+    p.d.set([0, 0, 0, 0, c.x, c.y, c.z, n.f, c.x % P, c.y % P, c.z % P, 0, 0, 0, 0, 0], i * 16);
+    n.mesh = { p, i, rad: m.rad }; n.cw = c.clone().applyQuaternion(this.b.q); n.c = c; n.hc = (m.mn + m.mx) / 2; n.top = m.mx + (m.mx - m.mn) * .2 + n.size * .004; this.low = Math.min(this.low, m.mn); n.born = 0; n.asked = false; this.count++;
   }
-  free(n) { n.dead = true; if (n.mesh) { this.group.remove(n.mesh); n.mesh.geometry.dispose(); n.mesh = null; this.count--; } if (n.kids) { n.kids.forEach(k => this.free(k)); n.kids = null; } }
+  free(n) { n.dead = true; if (n.mesh) { const p = n.mesh.p; p.freeS.push(n.mesh.i); n.mesh = null; this.count--; if (p.freeS.length === p.n && p !== this.pages[0]) { this.pages.splice(this.pages.indexOf(p), 1); this.group.remove(p); p.dispose(); } } if (n.kids) { n.kids.forEach(k => this.free(k)); n.kids = null; } }
   culled(n) { const R = this.R, na = n.size * .72 / R; const a = Math.acos(Math.min(1, Math.max(-1, n.d.dot(this.cd)))); return a > this.hor + na && n.L > 0; }
+  under(n) { // o topo do pedaço está abaixo da linha do horizonte?
+    const a = Math.acos(Math.min(1, n.d.dot(this.cd))) - n.size * .72 / this.R; return a > this.dip && a > this.dip + Math.acos(Math.min(1, this.lo / (this.R + Math.max(0, n.top)))); }
   visit(n) {
-    n.seen = this.frame; const t = this.tmp ||= v3(); t.copy(n.d).multiplyScalar(this.R + n.hc);
+    n.seen = this.frame; if (n.mesh && n.L > 1 && this.under(n)) return; const t = this.tmp ||= v3(); t.copy(n.d).multiplyScalar(this.R + n.hc);
     const dist = Math.max(n.size * .04, t.distanceTo(this.cam) - n.size * .55);
     let split = n.L < this.maxL && dist < n.size * this.lod;
     if (split) {
       n.kids ||= [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => this.node(n.f, n.L + 1, n.i * 2 + a, n.j * 2 + b));
       let ok = true;
       for (const k of n.kids) { k.cul = this.culled(k); if (!k.cul && !k.mesh) { ok = false; this.want(k, dist); } }
-      if (ok) { for (const k of n.kids) k.cul ? this.hide(k) : this.visit(k); if (n.mesh) n.mesh.visible = false; return; }
-      for (const k of n.kids) this.hide(k);
-    } else if (n.kids) { for (const k of n.kids) this.hide(k); if (this.frame - (n.kseen || 0) > 0 && n.kids.every(k => this.frame - k.seen > 500)) { n.kids.forEach(k => this.free(k)); n.kids = null; } }
-    if (n.mesh) { if (!n.mesh.visible) { n.mesh.visible = true; if (!n.born) n.born = this.env.time.value; } this.shown++; this.vis.push(n); } else this.want(n, dist);
+      if (ok) { for (const k of n.kids) if (!k.cul) this.visit(k); return; }
+    } else if (n.kids) { if (this.frame - (n.kseen || 0) > 0 && n.kids.every(k => this.frame - k.seen > 500)) { n.kids.forEach(k => this.free(k)); n.kids = null; } }
+    if (n.mesh) { if (!n.born) n.born = this.env.time.value; n.dist = dist; this.shown++; this.vis.push(n); } else this.want(n, dist);
   }
-  hide(n) { if (n.mesh) n.mesh.visible = false; if (n.kids) for (const k of n.kids) this.hide(k); }
   want(n, d) { n.pri = d / n.size + n.L * .15; if (!n.asked) { n.asked = true; pool.ask(n); this.pending++; } else this.pending++; }
   update(relCam, frame) { // relCam: câmera relativa ao centro, eixos do mundo (double)
   this.frame = frame; this.pending = 0; this.shown = 0; this.cam.copy(relCam).applyQuaternion(this.qi); const r = this.cam.length(); (this.cd ||= v3()).copy(this.cam).multiplyScalar(1 / r);
   const lo = this.R * .997; this.hor = Math.acos(Math.min(1, lo / Math.max(r, lo + 2))) + Math.acos(this.R / (this.R + this.hMax));
+  this.lo = this.R + this.low * 1.1 - 30; this.dip = Math.acos(Math.min(1, this.lo / Math.max(r, this.lo)));
   this.vis.length = 0; for (const n of this.roots) this.visit(n);
   this.place(relCam);
   }
-  place(relCam) { for (const n of this.vis) { const w = n.cw, e = n.mesh.matrixWorld.elements; e[12] = w.x - relCam.x; e[13] = w.y - relCam.y; e[14] = w.z - relCam.z; } }
+  place(relCam) {
+    for (const p of this.pages) p.list.length = 0; this.vis.sort((a, b) => a.dist - b.dist); const t = this.env.time.value;
+    for (const n of this.vis) { const w = n.cw, c = n.c, { p, i } = n.mesh, d = p.d, o = i * 16; d[o] = w.x - relCam.x; d[o + 1] = w.y - relCam.y; d[o + 2] = w.z - relCam.z; d[o + 3] = Math.max(0, 1 - (t - n.born) / .45); d[o + 12] = this.cam.x - c.x; d[o + 13] = this.cam.y - c.y; d[o + 14] = this.cam.z - c.z; p.list.push(n.mesh); }
+    for (const p of this.pages) if (p.visible = p.list.length > 0) p.tex.needsUpdate = true;
+  }
   dispose() { this.dead = true; this.roots.forEach(n => this.free(n)); pool.all({ t: 'drop', id: this.id }); this.mat.dispose(); }
 }
 

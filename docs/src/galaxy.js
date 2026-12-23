@@ -1,4 +1,5 @@
 // Via Láctea procedural (determinística) + catálogo real HYG + Sistema Solar real.
+import { OLD } from './flora.js';
 import * as THREE from 'three';
 import { rng, hash, clamp, lerp, sstep } from './noise.js';
 
@@ -166,11 +167,11 @@ export function skyStars(p) { // tudo que se enxerga daqui
 export const KIND = { rock: 'Mundo rochoso', desert: 'Mundo desértico', temperate: 'Mundo vivo', ocean: 'Mundo oceânico', ice: 'Mundo de gelo', lava: 'Mundo de lava', toxic: 'Mundo tóxico', exotic: 'Mundo exótico', gas: 'Gigante gasoso', icegiant: 'Gigante de gelo' };
 const c = (h) => { const k = new THREE.Color(h); return [k.r, k.g, k.b]; };
 const PAL = {
-  rock: [['#4a4540', '#6d655c', '#8d867d', '#3a3532'], ['#3d3a3c', '#575257', '#7c757a', '#2b292c'], ['#5b4a3c', '#7a6350', '#a08a72', '#3f342b'], ['#39424a', '#56616b', '#87929b', '#2a3137']],
-  desert: [['#a5683a', '#c98a50', '#e2b57e', '#6d3d24'], ['#8c3f25', '#b5603a', '#d99a6a', '#532517'], ['#b89a63', '#d6bd87', '#ecdcb4', '#7a6240'], ['#7a5a6a', '#a37d86', '#d0aea9', '#4b3743']],
-  ice: [['#a9c0d2', '#cfdfea', '#f0f6fa', '#5d7488'], ['#b8bfd6', '#d7dbec', '#f4f5fb', '#666b8c'], ['#9cc7c6', '#c9e4e0', '#eef9f6', '#4d7a7d']],
-  lava: [['#1d1716', '#2c2422', '#443a37', '#161211'], ['#251b1e', '#3a2b2c', '#5a4643', '#191315']],
-  toxic: [['#7d7a34', '#a39c4a', '#c9c47c', '#4a4a22'], ['#6e5a2c', '#9b8440', '#c8b56b', '#403419'], ['#4d6b48', '#7a9660', '#b3c48b', '#2d3f2c']],
+  rock: [['#4c5058', '#7d7468', '#b3a48c', '#4a3f45'], ['#4a4257', '#6d6176', '#a292a0', '#38304a'], ['#5f4a44', '#8f6d55', '#c0a07c', '#54363a'], ['#33485a', '#557084', '#92a9b4', '#2b3a52']],
+  desert: [['#b0662f', '#d6924c', '#efc283', '#7a2f35'], ['#93402a', '#c4653c', '#e8a86f', '#5a2140'], ['#c0964e', '#dfc07c', '#f3e2b2', '#8a5648'], ['#7d5272', '#b07e8c', '#dfb6aa', '#4a2f55']],
+  ice: [['#94b8d6', '#c6dcec', '#f0f6fa', '#6a6fae'], ['#a9acd8', '#d3d4ef', '#f4f5fb', '#75609c'], ['#86c6cc', '#bfe5e2', '#eef9f6', '#3f7f96']],
+  lava: [['#1f1618', '#3a2326', '#6a3a35', '#1c1420'], ['#271a22', '#45293a', '#76474c', '#1b1224']],
+  toxic: [['#86832b', '#b3ab3f', '#dcd67c', '#5a3a6a'], ['#80602a', '#b58f3a', '#e0c566', '#4d2f5c'], ['#48744c', '#7fa85c', '#c2d985', '#42325e']],
 };
 const VEG = [['#2f5a22', '#55702c'], ['#1d5a4c', '#2f7a5c'], ['#8c2f33', '#b0523a'], ['#6a3a86', '#8c5aa8'], ['#a8812a', '#c4a040'], ['#25506e', '#3a7a94'], ['#b04a78', '#7a3a6a'], ['#3c6a2a', '#7a8a34']];
 const pick = (r, a) => a[(r() * a.length) | 0];
@@ -180,13 +181,15 @@ function atmo(rgb, dens, H, mie = [1, 1, 1], md = .12) { // dens 1 ≈ Terra
   const k = 33e-6 * dens;
   return { bR: rgb.map(v => v * k), bM: mie.map(v => v * k * md), H, top: H * 9, dens };
 }
+// Nova Aurora no estilo ilustrado: chão verde-azulado, céu pêssego, destaque coral
+function aurora(b) { if (!b || OLD) return; const s = b.surf; s.sty = 'aurora'; Object.assign(s.pal, { low: c('#a8604e'), mid: c('#d08a66'), high: c('#f0c49a'), rock: c('#80505a'), veg: c('#43857d'), veg2: c('#6a9c84'), beach: c('#f2cfa6'), snow: c('#fff0e2') }); b.liquidCol = [.004, .085, .1]; b.atmo = { ...b.atmo, ...atmo([.96, .62, .5], .95, b.atmo.H, [1, .76, .58], .2), sty: [1.75, 1.06, .72, .85] }; if (b.clouds) Object.assign(b.clouds, { cover: .26, col: [1, .88, .78] }); s.wet = (s.wet || 0) + .3; }
 export const ATM = {
   earth: atmo([.175, .41, 1], 1, 8000),
   mars: atmo([.35, .22, .16], .16, 11000, [1, .68, .45], 1.25),
 };
 
 export function makeSurface(r, kind, R, T, o = {}) {
-  const s = { R, seed: (r() * 4e9) >>> 0, kind, contF: 1.1 + r() * 1.5, bias: (r() - .5) * .3, amp: 2500 + r() * 3500, pal: palette(r, kind), craters: 0, mount: .5 + r() * .7, hills: .6 + r() * .9 };
+  const s = { R, sty: OLD ? 0 : 'mundo', seed: (r() * 4e9) >>> 0, kind, contF: 1.1 + r() * 1.5, bias: (r() - .5) * .3, amp: 2500 + r() * 3500, pal: palette(r, kind), craters: 0, mount: .5 + r() * .7, hills: .6 + r() * .9 };
   const small = R < 1.6e6 ? .6 : 1; s.amp *= small;
   let at = null, cl = null, temp = T, life = null, liquidCol = null;
   const H = 5500 + r() * 6000;
@@ -266,7 +269,7 @@ function procSystem(star) {
   if (S === 'sgra') { add('rock', 3.1e6, 6.2 * AU, 'Limiar', { moons: 0 }); add('ice', 4.2e6, 11 * AU, 'Vigília', { moons: 1 }); return out; }
   if (star.cls === 'BH' || star.cls === 'NS') { const n = 1 + (r() * 3 | 0); for (let i = 0; i < n; i++) add(pick(r, ['rock', 'ice', 'lava']), (.4 + r()) * REARTH, (.6 + i * .8 + r() * .5) * AU, `${star.name} ${ROM[i]}`, { moons: 0 }); return out; }
   if (S === 'alfa') {
-    add('lava', 5.1e6, .21 * AU, 'Alfa Centauri b', { moons: 0 }); add('temperate', 6.7e6, 1.22 * AU, 'Nova Aurora', { moons: 1 }); add('desert', 4.4e6, 1.9 * AU, 'Alfa Centauri d'); add('gas', 6.4e7, 4.2 * AU, 'Colosso', { ring: 1, moons: 4 }); return out;
+    add('lava', 5.1e6, .21 * AU, 'Alfa Centauri b', { moons: 0 }); add('temperate', 6.7e6, 1.22 * AU, 'Nova Aurora', { moons: 1 }); aurora(out.find(b => b.name === 'Nova Aurora')); add('desert', 4.4e6, 1.9 * AU, 'Alfa Centauri d'); add('gas', 6.4e7, 4.2 * AU, 'Colosso', { ring: 1, moons: 4 }); return out;
   }
   let n = star.cls === 'WD' ? r() * 3 | 0 : 2 + (r() * 6.5 | 0), d = Math.max(star.R * 6 / AU, .045 * Math.pow(Math.max(L, .002), .42)) * (1 + r()); if (n < 1) n = 1;
   if (star.R > 200 * RSUN) n = Math.min(n, 4);
@@ -302,14 +305,14 @@ export function solarSystem(date = new Date()) {
   const mr = rng(2026);
   const moon = (p, name, kind, R, a, ang, o = {}) => {
     const ax = o.pole || p.pole || north, t = basisQ(V(1, .2, .1), ax.clone().normalize()), rel = o.rel || V(Math.cos(ang), 0, Math.sin(ang)).applyQuaternion(t);
-    const m = { name, kind, R, parent: p, dist: a, temp: o.temp ?? p.temp, moon: true, ...makeSurface(mr, kind, R, 100, o.surf), ...o }; if (o.surf && !o.surf.R) m.surf = { ...makeSurface(mr, kind, R, 100).surf, ...o.surf }; if (o.surf0) m.surf = o.surf0; m.atmo = o.atmo || null; m.clouds = o.clouds || null; m.life = null;
+    const m = { name, kind, R, parent: p, dist: a, temp: o.temp ?? p.temp, moon: true, ...makeSurface(mr, kind, R, 100, o.surf), ...o }; if (o.surf && !o.surf.R) m.surf = { ...makeSurface(mr, kind, R, 100).surf, ...o.surf }; if (o.surf0) m.surf = o.surf0; if (m.surf?.tex) delete m.surf.sty; m.atmo = o.atmo || null; m.clouds = o.clouds || null; m.life = null;
     m.temp = o.temp ?? p.temp; m.pos = p.pos.clone().addScaledVector(rel, a); m.q = basisQ(rel.clone().negate(), ax.clone().normalize()); out.push(m); return m;
   };
   put('mercury', 'Mercúrio', 'rock', 2.4397e6, { temp: 440, g: 3.7, surf: { R: 2.4397e6, seed: 11, tex: 'mercury', amp: 1500, contF: 2, mount: .15, hills: .7, craters: .8, craterMax: 90e3, pal: GREY }, desc: 'O dia mais longo que o ano. Ferro nu, queimado de um lado e congelado do outro.' });
   put('venus', 'Vênus', 'toxic', 6.0518e6, { temp: 737, g: 8.87, surf: { R: 6.0518e6, seed: 12, tex: 'venus', amp: 2200, contF: 1.4, mount: .5, hills: 1, craters: .06, craterMax: 60e3, atmoErode: 1, pal: GREY }, atmo: atmo([.95, .72, .34], .8, 14000, [1, .82, .5], 1.1), clouds: { cover: 1, col: [1, .9, .68], tex: 'venus_clouds', alt: 48000, thick: 1.6 }, desc: 'Chove ácido sulfúrico que nunca chega ao chão. O irmão gêmeo da Terra, que deu errado.' });
   // Terra: polo real; rotação escolhida para amanhecer em Alcântara
   const epos = pos('earth'), epole = eq2w(0, 0, 1), sunD = epos.clone().negate().normalize(), eq = basisQ(sunD, epole).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -(-44.6 + 77) * D2R));
-  const earth = put('earth', 'Terra', 'temperate', REARTH, { temp: 288, g: 9.81, surf: { R: REARTH, seed: 13, map: 'earth', tex: 'earth', night: 'earth_night', liquid: 1, amp: 4000, pal: GREY, veg: 1, pads: [{ lat: -2.35, lon: -44.6, h: 110, r0: 700, r1: 4500 }] }, liquidCol: [.008, .05, .12], atmo: ATM.earth, clouds: { cover: .5, col: [1, 1, 1], tex: 'earth_clouds' }, life: true, desc: 'Tudo o que você conhece aconteceu aqui.' });
+  const earth = put('earth', 'Terra', 'temperate', REARTH, { temp: 288, g: 9.81, surf: { R: REARTH, seed: 13, map: 'earth', tex: 'earth', sty: OLD ? 0 : 'terra', night: 'earth_night', liquid: 1, amp: 4000, pal: GREY, veg: 1, pads: [{ lat: -2.35, lon: -44.6, h: 110, r0: 700, r1: 4500 }] }, liquidCol: [.008, .05, .12], atmo: ATM.earth, clouds: { cover: .5, col: [1, 1, 1], tex: 'earth_clouds' }, life: true, desc: 'Tudo o que você conhece aconteceu aqui.' });
   earth.q = eq; earth.pole = epole;
   const T = d, Lm = (218.316 + 13.176396 * T) * D2R + 6.289 * D2R * Math.sin((134.963 + 13.064993 * T) * D2R), Bm = 5.128 * D2R * Math.sin((93.272 + 13.22935 * T) * D2R);
   moon(earth, 'Lua', 'rock', 1.7374e6, 3.844e8, 0, { key: 'moon', rel: ecl2w(Math.cos(Bm) * Math.cos(Lm), Math.cos(Bm) * Math.sin(Lm), Math.sin(Bm)), pole: north, temp: 250, g: 1.62, surf0: { R: 1.7374e6, seed: 14, map: 'moon', tex: 'moon', detail: 160, amp: 4000, craters: .75, craterMax: 22e3, pal: GREY }, desc: 'Doze pessoas caminharam aqui. As pegadas ainda estão lá.' });

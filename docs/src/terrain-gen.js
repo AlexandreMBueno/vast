@@ -81,7 +81,11 @@ export function makeTerrain(s, maps) {
       if (s.cracks) { const q = Math.min(Math.abs(noise(px * R / 90e3, py * R / 90e3, pz * R / 90e3)), Math.abs(noise(px * R / 210e3, py * R / 210e3 + 8, pz * R / 210e3))); h -= (1 - sstep(0, .035, q)) * s.cracks; h += (sstep(.0, .03, q) - sstep(.03, .09, q)) * s.cracks * .5; }
     }
     if (crat > 0) for (let sz = cMax, k = 0; sz > 14 && k < 11; sz /= 3.4, k++) if (sz > cell * 7) h += craterField(x, y, z, R, sz, s.seed + k, crat, s.soft || 0) * (s.atmoErode && sz < 3000 ? .35 : 1);
-    if (cell < 25) h += fbm(px, py, pz, R / 45, 4, fm, .5) * 1.5 * (isLiquid ? sstep(0, 6, h) : 1);
+    if (s.sty && cell < 60) { // relevo na escala de quem anda: colinas, degraus de rocha e baixadas
+      const wet = isLiquid ? sstep(2, 16, h) : 1, k = (1 - sstep(16, 60, cell)) * wet * (s.map ? .55 : 1);
+      if (k > 0) { const f1 = R / 230, f2 = R / 560, f3 = R / 2100, n = noise(px * f1, py * f1, pz * f1), m = noise(px * f2 + 3, py * f2, pz * f2) + .3 * noise(px * f2 * 3.1, py * f2 * 3.1 + 5, pz * f2 * 3.1), M = sstep(-.05, .22, noise(px * f3, py * f3 + 11, pz * f3)), t = m * 3.4, f = Math.floor(t), g = t - f; h += k * (Math.max(0, n) ** 1.4 * 16 + M * Math.max(isLiquid ? 0 : -14, (f + sstep(.36, .64, g)) * 8.5)); }
+    }
+    if (cell < 25) h += fbm(px, py, pz, R / 45, 4, fm, .5) * (s.sty ? .8 : 1.5) * (isLiquid ? sstep(0, 6, h) : 1);
     for (const p of pads) {
       const d = Math.acos(clamp(x * p.d[0] + y * p.d[1] + z * p.d[2], -1, 1)) * R;
       if (d < p.r1) h = lerp(p.h, h, sstep(p.r0, p.r1, d));
@@ -89,6 +93,8 @@ export function makeTerrain(s, maps) {
     return h;
   }
 
+  // campos e trilhas de terra: fração coberta de vegetação perto do chão
+  const meadow = (px, py, pz, cell) => { const k = s.sty ? 1 - sstep(5, 16, cell) : 0; if (k <= 0) return s.sty ? .85 : 1; const a = R / 74, b = R / 21, q = noise(px * a + 5, py * a, pz * a) + .45 * noise(px * b, py * b + 9, pz * b); return lerp(.85, .12 + .88 * sstep(-.42, -.12, q), k); };
   const arcs = s.cracks ? Array.from({ length: 26 }, (_, i) => { const h = k => { const v = Math.sin((i * 7.13 + k * 3.71 + (s.seed % 97)) * 12.9898) * 43758.5453; return v - Math.floor(v); }, u = h(1) * 2 - 1, a = h(2) * 6.2832, r = Math.sqrt(1 - u * u); return [r * Math.cos(a), u, r * Math.sin(a), h(3) * .9 - .45, h(4) * 2 - 1, .7 + h(5) * 2.2, h(6) * 1.1]; }) : null; // fraturas longas, como as de Europa
   const pal = s.pal, tmp = [0, 0, 0, 0];
   const mixTo = (c, t) => { tmp[0] += (c[0] - tmp[0]) * t; tmp[1] += (c[1] - tmp[1]) * t; tmp[2] += (c[2] - tmp[2]) * t; };
@@ -99,7 +105,7 @@ export function makeTerrain(s, maps) {
     if (s.tex) {
       const v = .5 + n2 * .16; tmp[0] = tmp[1] = tmp[2] = v;
       let f = 0;
-      if (s.map === 'earth') f = h > 3 && lat < .87 ? (1 - sstep(1500, 3200, h)) * (1 - sstep(.25, .6, slope)) : 0;
+      if (s.map === 'earth') f = h > 3 && lat < .87 ? (1 - sstep(1500, 3200, h)) * (1 - sstep(.25, .6, slope)) * meadow(px, py, pz, cell) : 0;
       tmp[3] = f; return tmp;
     }
     const e = h / A;
@@ -110,7 +116,7 @@ export function makeTerrain(s, maps) {
     if (pal.stain) mixTo(pal.stain, sstep(.12, .4, noise(px * cf * 7, py * cf * 7, pz * cf * 7) + n2 * .5) * .75);
     if (s.veg) {
       const wet = sstep(-.35, .15, n1 + .28 * (1 - lat) + (s.wet || 0)), alt = 1 - sstep(.55, 1.2, e + n2 * .25), sl = 1 - sstep(.3, .62, slope), cold = 1 - sstep(s.snowLat - .2, s.snowLat, lat);
-      const v = wet * alt * sl * cold * s.veg * (h > 3 ? 1 : 0);
+      const v = wet * alt * sl * cold * s.veg * (h > 3 ? 1 : 0) * meadow(px, py, pz, cell);
       mixTo(n2 > 0 ? pal.veg : pal.veg2 || pal.veg, Math.min(1, v * 1.25));
       tmp[3] = v;
     }
@@ -140,7 +146,7 @@ export function faceDir(f, u, v, o = [0, 0, 0]) {
 export const N = 48;
 export function chunkIndex() {
   const V = N + 1, ix = [];
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+  for (let q = 0; q < N; q += 12) for (let j = 0; j < N; j++) for (let i = q; i < q + 12; i++) { // em faixas: reaproveita vértices já calculados pela placa
     const a = j * V + i, b = a + 1, c = a + V, d = c + 1;
     if ((i + j) & 1) ix.push(a, b, c, b, d, c); else ix.push(a, b, d, a, d, c);
   }
