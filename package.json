@@ -1,0 +1,9 @@
+{
+  "name": "vast",
+  "version": "1.0.0",
+  "description": "VAST — um jogo de exploração espacial em escala real que roda no navegador",
+  "type": "module",
+  "private": true,
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
