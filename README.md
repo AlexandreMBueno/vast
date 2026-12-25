@@ -4,7 +4,7 @@
 
 **[▶ Jogar](https://alexandrembueno.github.io/vast/)**
 
-Exploração espacial em escala real. Decole de Alcântara, siga um sinal pela Lua, por Europa e por outras estrelas, e chegue ao buraco negro no centro da galáxia. As distâncias são de verdade e o céu tem dez mil estrelas reais. Depois da história, a galáxia inteira é sua.
+Há uma mensagem esperando por nós na Lua, e ela começa assim: “Vocês demoraram.” Decole de Alcântara e siga a trilha de monólitos por luas de gelo, mundos vivos e restos de estrelas, até o buraco negro no centro da galáxia. No caminho, cuide do ar, do frio e do que estiver caçando você. Alguém passou por aqui muito antes, e quis que soubéssemos que não estávamos sós.
 
 Feito testando os modelos mais novos da OpenAI e da Anthropic.
 
